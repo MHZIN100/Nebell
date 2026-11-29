@@ -6,13 +6,9 @@ const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
 // A animacao de abertura (big bang) vem ligada; o Python a desliga pelo
 // data-bigbang do body (nebell_config.json: big_bang=false).
 const bigBang=document.body.dataset.bigbang!=='0';
-// Interface Nova usa a paleta azul->violeta->rosa no núcleo vivo; a
-// Clássica fica com a paleta padrão do formas.js. Lido do <meta>.
-const _mi=document.querySelector('meta[name="nebell-hud-interface"]');
-const _iface=(_mi&&_mi.content)||'classica';
+// Paleta azul->violeta->rosa no núcleo vivo.
 const _PAL_NOVA=[[107,182,255],[200,155,255],[255,107,214]];
-const nucleo=NebellFormas.criar(cv,{particulas:30000,bigBang,
- paleta:_iface==='nova'?_PAL_NOVA:undefined});
+const nucleo=NebellFormas.criar(cv,{particulas:30000,bigBang,paleta:_PAL_NOVA});
 let demo=true;
 
 // Para o fundo da janela mudar de cor junto com o estado.
@@ -410,11 +406,6 @@ $('#mic').addEventListener('change',e=>{atualizarTituloMic();const b=bridge();if
 $('#vozSel').addEventListener('change',e=>{const v=e.target.value;if(!v)return;const b=bridge();if(b&&b.set_voz)b.set_voz(v)});
 // Trocar o MODELO (cérebro): auto / geral / código.
 $('#modelo').addEventListener('change',e=>{const b=bridge();if(b&&b.set_modelo)b.set_modelo(e.target.value)});
-// Trocar a INTERFACE (Clássica / Nova). Existe nas duas peles; reflete a
-// atual e, ao mudar, pede ao Python (que grava e pede para reabrir).
-(function(){const s=$('#selInterface');if(!s)return;
- try{s.value=_iface;}catch(_){}
- s.addEventListener('change',e=>{const b=bridge();if(b&&b.set_interface)b.set_interface(e.target.value);});})();
 // Clique no microfone: a ação depende do MODO atual.
 //  mic    -> começa a escutar (e fica ouvindo até você mandar).
 //  enviar -> para de ouvir e manda o que captou.
@@ -566,4 +557,106 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  setState('internet');await sleep(2200);if(!demo)continue;
  setState('visao');await sleep(2200);if(!demo)continue;
  setState('gravando');await sleep(2200)}})();
+})();
+
+/* ===== Casca da interface (histórico na lateral, boas-vindas que somem,
+   recolher a barra, painel Sistema, Configurações). Fica fora do IIFE
+   do motor de propósito: é a glue da tela, não a fiação do Ollama. ===== */
+(function(){
+  var $=function(s){return document.querySelector(s);};
+  function bridge(){return (window.pywebview&&window.pywebview.api)?window.pywebview.api:null;}
+
+  var nm=(window.NEBELL_MAQUINA&&window.NEBELL_MAQUINA.indexOf('__')!==0)?window.NEBELL_MAQUINA:'nitro-v15';
+  var a=$('#nomeMaquina'); if(a)a.textContent=nm;
+  var b=$('#maqSessao'); if(b)b.textContent=nm;
+
+  var log=$('#log');
+  if(log){
+    var mo=new MutationObserver(function(){
+      document.body.dataset.conversa = log.children.length ? 'on' : 'off';
+    });
+    mo.observe(log,{childList:true});
+  }
+
+  document.querySelectorAll('.card').forEach(function(c){
+    c.addEventListener('click',function(){
+      var t=$('#txt'); if(!t)return;
+      t.value=c.dataset.p; t.focus();
+      t.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    });
+  });
+  var env=$('#btnEnviar');
+  if(env)env.addEventListener('click',function(){
+    var t=$('#txt'); if(!t||!t.value.trim())return;
+    t.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+  });
+
+  function carregarHist(tent){
+    var br=bridge();
+    if(br&&br.pedir_conversas){
+      Promise.resolve(br.pedir_conversas()).then(function(l){
+        if(window.nebellUI&&window.nebellUI.setConversas)window.nebellUI.setConversas(l||[]);
+      }).catch(function(){});
+    } else if((tent||0)<40){ setTimeout(function(){carregarHist((tent||0)+1);},200); }
+  }
+  carregarHist(0);
+  var nova=$('#hist-nova');
+  if(nova)nova.addEventListener('click',function(){ setTimeout(function(){carregarHist(0);},400); });
+
+  var app=$('#app'), sb=$('#sidebar'), veu=$('#veu'), sis=$('#painelSis');
+  var rec=$('#recolher');
+  if(rec)rec.addEventListener('click',function(){
+    if(innerWidth<=760){ sb.classList.remove('abrir'); veu.classList.remove('abrir'); }
+    else app.classList.add('recolhida');
+  });
+  var abL=$('#abreLateral');
+  if(abL)abL.addEventListener('click',function(){
+    if(innerWidth<=760){ sb.classList.add('abrir'); veu.classList.add('abrir'); }
+    else app.classList.remove('recolhida');
+  });
+
+  function toggleSis(){
+    if(!sis)return;
+    var abrir = !sis.classList.contains('abrir');
+    if(abrir)sis.hidden=false;
+    sis.classList.toggle('abrir',abrir);
+    if(veu)veu.classList.toggle('abrir',abrir);
+    var bt=$('#btnSistema'); if(bt)bt.classList.toggle('ativo',abrir);
+  }
+  var bs=$('#btnSistema'); if(bs)bs.addEventListener('click',toggleSis);
+  var rs=$('#abreSistema'); if(rs)rs.addEventListener('click',toggleSis);
+
+  var modal=$('#modalCfg');
+  var ac=$('#abreCfg');
+  if(ac)ac.addEventListener('click',function(){ modal.classList.add('abrir'); if(innerWidth<=760){sb.classList.remove('abrir');if(veu)veu.classList.remove('abrir');} });
+  var fc=$('#fechaCfg');
+  if(fc)fc.addEventListener('click',function(){ modal.classList.remove('abrir'); });
+  if(modal)modal.addEventListener('click',function(e){ if(e.target===modal)modal.classList.remove('abrir'); });
+
+  document.querySelectorAll('[data-sw]').forEach(function(s){
+    var chave='nebell_sw_'+s.dataset.sw;
+    try{ if(localStorage.getItem(chave)==='0')s.classList.remove('on');
+         else if(localStorage.getItem(chave)==='1')s.classList.add('on'); }catch(e){}
+    s.addEventListener('click',function(){
+      s.classList.toggle('on');
+      try{ localStorage.setItem(chave, s.classList.contains('on')?'1':'0'); }catch(e){}
+    });
+  });
+
+  function aplicarAparencia(){
+    var nuc=document.querySelector('[data-sw="nucleo"]');
+    var resp=document.querySelector('[data-sw="respira"]');
+    document.body.dataset.nucleo = (nuc&&nuc.classList.contains('on'))?'on':'off';
+    document.body.dataset.respira = (resp&&resp.classList.contains('on'))?'on':'off';
+  }
+  var nuc=document.querySelector('[data-sw="nucleo"]');
+  var resp=document.querySelector('[data-sw="respira"]');
+  if(nuc)nuc.addEventListener('click',aplicarAparencia);
+  if(resp)resp.addEventListener('click',aplicarAparencia);
+  aplicarAparencia();
+
+  if(veu)veu.addEventListener('click',function(){
+    sb.classList.remove('abrir'); if(sis)sis.classList.remove('abrir'); veu.classList.remove('abrir');
+    var bt=$('#btnSistema'); if(bt)bt.classList.remove('ativo');
+  });
 })();

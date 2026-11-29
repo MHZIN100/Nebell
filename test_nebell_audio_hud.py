@@ -925,62 +925,36 @@ class TestPagina(HudTest):
         self.assertIn('value="codigo">Programação', H.HUD_HTML)
 
 
-class TestInterfaceNovaClassica(unittest.TestCase):
-    """A HUD serve duas aparências (Clássica/Nova) com o mesmo motor
-    (app.js + formas.js compartilhados). O Python escolhe qual index.html
-    e estilo.css carregar, e a troca força a recópia."""
+class TestGanchosDaPagina(unittest.TestCase):
+    """A página (interface única) precisa de todos os IDs que o app.js
+    procura — se faltar um, aquele pedaço da janela morre calado."""
 
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="nebell_iface_"))
-        self.html = self.tmp / "hud" / "index.html"
-
-    def _ponte(self, interface):
-        return H.HudBridge(self.html, log=lambda *a: None, interface=interface)
-
-    def test_padrao_e_classica(self):
-        b = H.HudBridge(self.html, log=lambda *a: None)
-        self.assertEqual(b.interface, "classica")
-
-    def test_valor_invalido_cai_na_classica(self):
-        self.assertEqual(self._ponte("qualquer").interface, "classica")
-
-    def test_nova_marca_a_pagina(self):
-        b = self._ponte("nova")
-        b.ensure_html()
-        txt = self.html.read_text(encoding="utf-8")
-        self.assertIn('nebell-hud-interface" content="nova"', txt)
-        self.assertEqual(b.interface_no_disco(), "nova")
-
-    def test_classica_sem_marca_de_interface_conta_como_classica(self):
-        b = self._ponte("classica")
-        b.ensure_html()
-        self.assertEqual(b.interface_no_disco(), "classica")
-
-    def test_motor_e_compartilhado(self):
-        # app.js e formas.js saem sempre de hud_fonte/, nas duas peles.
-        b = self._ponte("nova")
-        b.ensure_html()
-        appjs = (self.html.parent / "app.js").read_text(encoding="utf-8")
-        self.assertIn("window.nebellUI", appjs)
-        self.assertIn("NebellFormas", (self.html.parent / "formas.js").read_text(encoding="utf-8"))
-
-    def test_trocar_de_interface_forca_recopia(self):
-        # Grava a Clássica; depois uma ponte Nova na mesma versão ainda
-        # tem de recopiar (a interface no disco não é a desejada).
-        self._ponte("classica").ensure_html()
-        self.assertEqual(H.HudBridge(self.html, log=lambda *a: None,
-                                     interface="classica").interface_no_disco(), "classica")
-        self._ponte("nova").ensure_html()
-        self.assertIn('content="nova"', self.html.read_text(encoding="utf-8"))
-
-    def test_fonte_nova_tem_os_ganchos_do_motor(self):
-        # A pele Nova precisa dos mesmos IDs que o app.js procura.
-        idx = (H.FONTE_NOVA_DIR / "index.html").read_text(encoding="utf-8")
+    def test_fonte_tem_os_ganchos_do_motor(self):
+        idx = (H.FONTE_DIR / "index.html").read_text(encoding="utf-8")
         for peca in ['id="log"', 'id="txt"', 'id="micbtn"', 'id="cancelar"',
                      'id="modelo"', 'id="vozSel"', 'id="mic"', 'id="hud"',
-                     'id="state"', 'id="ef-track"', 'id="hist-lista"',
-                     'id="hist-nova"', 'id="cpu"', 'id="selInterface"']:
+                     'id="state"', 'id="sub"', 'id="work"', 'id="ef-track"',
+                     'id="hist-lista"', 'id="hist-nova"', 'id="cpu"',
+                     'id="cpuV"', 'id="ram"', 'id="gpu"', 'id="net"',
+                     'id="mdl"', 'id="voz"', 'id="stt"', 'id="micV"',
+                     'id="loc"', 'id="clk"', 'id="dt"',
+                     'id="effort"', 'id="effort-pop"', 'id="ep-nome"']:
             self.assertIn(peca, idx, peca)
+
+    def test_nucleo_fica_sempre_visivel(self):
+        # O orbe vive no painel do núcleo, fora das boas-vindas, para
+        # continuar visível durante a conversa.
+        idx = (H.FONTE_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertIn('class="nucleo-rail"', idx)
+
+    def test_esforco_e_vertical(self):
+        idx = (H.FONTE_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertIn('data-orient="vertical"', idx)
+
+    def test_nao_ha_seletor_de_interface(self):
+        # A Clássica foi removida: não há mais troca de interface.
+        idx = (H.FONTE_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn('id="selInterface"', idx)
 
 
 class TestChamadasParaAPagina(HudTest):
@@ -1220,10 +1194,9 @@ class TestBotaoNaPagina(HudTest):
     def test_a_pagina_tem_o_botao(self):
         html = H.HUD_HTML
         self.assertIn('id="file"', html)
-        # O rodapé é minimalista: o botão é só um ícone, e o que ele faz
-        # fica no tooltip (title). O rótulo de texto saiu.
-        self.assertIn("iconbtn", html)
-        self.assertIn("arquivo", html.lower())
+        # No compositor, o anexar é uma "pill" ao lado do esforço.
+        self.assertIn("pill", html)
+        self.assertIn("anexar", html.lower())
 
     def test_o_botao_chama_o_seletor_nativo(self):
         self.assertIn("pick_files", H.HUD_HTML)
@@ -1234,9 +1207,8 @@ class TestBotaoNaPagina(HudTest):
         self.assertNotIn('type="file"', H.HUD_HTML)
 
     def test_o_botao_tem_estilo_proprio(self):
-        # O rodapé agora é um sistema único de botões (.iconbtn); o botão
-        # de arquivo é um deles, já estilizado por esse sistema.
-        self.assertIn(".iconbtn", H.HUD_HTML)
+        # O anexar é uma "pill" do compositor, estilizada por esse sistema.
+        self.assertIn(".pill", H.HUD_HTML)
         self.assertIn('id="file"', H.HUD_HTML)
 
     def test_o_parar_continua_la(self):
@@ -1481,7 +1453,7 @@ class TestFrontEndEmArquivos(unittest.TestCase):
         css = (H.FONTE_DIR / "estilo.css").read_text(encoding="utf-8")
         formas = (H.FONTE_DIR / "formas.js").read_text(encoding="utf-8")
         app = (H.FONTE_DIR / "app.js").read_text(encoding="utf-8")
-        self.assertIn(".iconbtn", css)
+        self.assertIn(".sidebar", css)
         self.assertIn("NebellFormas", formas)
         for marca in ("setVozes", "setEscutando", "setEsforco"):
             self.assertIn(marca, app, marca)

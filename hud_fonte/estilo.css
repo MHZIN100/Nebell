@@ -1,358 +1,322 @@
-/* ============================================================
-   N.E.B.E.L.L. — folha de estilo da janela
-   Herói: a nuvem de partículas, tratada como um NÚCLEO desenhado.
-   Resto: um instrumento de precisão — luz modelada, profundidade,
-   uma paleta só (violeta, a cor-núcleo da própria nuvem). Só o
-   núcleo e o status trocam de cor com o estado.
-   ============================================================ */
+/* ================================================================
+   NEBELL — interface única (barra lateral + conversa + núcleo vivo
+   sempre à direita + telemetria em gaveta + Configurações).
+   Mundo escuro/violeta; tema único. Paleta azul->violeta->rosa.
+================================================================ */
 :root{
- --bg:#060511; --bg2:#04030c;
- /* superfícies em camadas (vidro/obsidiana), não retângulos chapados */
- --vidro-1:rgba(42,30,78,.40);
- --vidro-2:rgba(18,12,38,.52);
- --line:rgba(150,118,240,.15);
- --line-2:rgba(150,118,240,.30);
- --realce:rgba(188,160,255,.14);     /* fio de luz na aresta de cima */
- --sombra:0 22px 60px -26px rgba(0,0,0,.8);
- --text:#ece6ff; --dim:#9f94c8; --faint:#6e6498;
- --acc:#a66bff; --acc-2:#c89bff; --acc-soft:rgba(166,107,255,.13);
- --state:#a66bff;                    /* cor do estado (só núcleo + status) */
- --voz:0;                            /* nível da voz agora (0..1) — deixa a NEBELL viva */
- --danger:#ff5d78;
- --r:13px;                           /* raio padrão */
- box-sizing:border-box;
- padding-top:env(safe-area-inset-top,0px);
- padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:dark;
+  --bg:#060511; --bg2:#04030c;
+  --vidro-1:rgba(42,30,78,.40); --vidro-2:rgba(18,12,38,.52);
+  --panel:rgba(20,14,42,.55); --panel-2:rgba(30,21,60,.44);
+  --line:rgba(150,118,240,.16); --line-2:rgba(150,118,240,.30);
+  --realce:rgba(188,160,255,.14);
+  --text:#ece6ff; --dim:#9f94c8; --faint:#6e6498;
+  --acc:#a66bff; --acc-2:#c89bff; --acc-soft:rgba(166,107,255,.14);
+  --pink:#ff6bd6; --blue:#6bb6ff; --danger:#ff5d78; --ok:#54e39b;
+  --state:#a66bff; --voz:0;
+  --sombra:0 22px 60px -26px rgba(0,0,0,.85);
+  --d-display:"Orbitron",sans-serif;
+  --d-mono:"Share Tech Mono",ui-monospace,monospace;
+  --d-ui:"Inter",system-ui,sans-serif;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#060511;--text:#ece6ff}}
-:root[data-theme="dark"]{--bg:#060511;--text:#ece6ff}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-*{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{
- background:var(--bg);color:var(--text);
- font:14px/1.5 "Share Tech Mono",ui-monospace,Consolas,monospace;
- overflow:hidden;position:relative;
- -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
-}
-/* Fundo: uma aurora lenta no alto e uma vinheta embaixo. Uma camada,
-   não três — sem grade nem scanlines. */
-body::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
- background:
-  radial-gradient(60% 50% at 50% -8%,rgba(130,78,235,.20),transparent 62%),
-  radial-gradient(90% 60% at 50% 118%,rgba(74,34,150,.14),transparent 60%);
- animation:ambiente 11s ease-in-out infinite;
-}
-/* O ambiente inteiro respira devagar — sutil, mas faz a tela parecer
-   viva em vez de parada. */
-@keyframes ambiente{0%,100%{opacity:.78}50%{opacity:1}}
-@media (prefers-reduced-motion:reduce){body::before{animation:none}}
-
-/* O estado só pinta o NÚCLEO e o módulo de status; a moldura fica
-   violeta, firme. */
 body[data-state="listening"]{--state:#6ea8ff}
 body[data-state="thinking"]{--state:#ff6a98}
 body[data-state="speaking"]{--state:#bb8cff}
 body[data-state="trabalhando"]{--state:#6ea8ff}
 body[data-state="alerta"]{--state:#ff5d78}
 
-.app{position:relative;z-index:1;height:100%;display:grid;
- grid-template-rows:auto 1fr auto;gap:15px;padding:17px 22px}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0; background:
+  radial-gradient(1100px 680px at 82% -8%, rgba(166,107,255,.14), transparent 60%),
+  radial-gradient(900px 620px at 8% 108%, rgba(107,182,255,.09), transparent 62%),
+  var(--bg);
+  color:var(--text); font-family:var(--d-ui); -webkit-font-smoothing:antialiased; overflow:hidden}
+.oculto{display:none!important}
 
-/* ---------- Cabeçalho ---------- */
-header{display:flex;justify-content:space-between;align-items:baseline;padding:0 2px}
-header h1{margin:0;font:700 18px/1 Orbitron,sans-serif;letter-spacing:.22em;
- color:var(--acc);text-shadow:0 0 22px rgba(166,107,255,.5)}
-.clock{text-align:right;font-size:11px;color:var(--faint);letter-spacing:.14em;font-variant-numeric:tabular-nums}
-.clock b{display:block;font:500 17px/1.2 "Share Tech Mono",monospace;color:var(--text);
- letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.app{display:flex; height:100%; position:relative}
 
-/* ---------- Grade principal ---------- */
-main{display:grid;grid-template-columns:252px 1fr 312px;gap:17px;min-height:0}
+/* ---- barra lateral ---- */
+.sidebar{width:264px; flex:0 0 264px; min-width:0; display:flex; flex-direction:column; gap:14px;
+  padding:16px max(14px,env(safe-area-inset-left,0px)) 16px;
+  background:linear-gradient(180deg, rgba(16,11,34,.72), rgba(8,6,20,.72));
+  border-right:1px solid var(--line);
+  transition:margin-left .3s cubic-bezier(.4,0,.2,1), transform .3s cubic-bezier(.4,0,.2,1)}
+.app.recolhida .sidebar{margin-left:-264px}
+.cabeca{display:flex; align-items:center; gap:9px; padding:2px 2px 0}
+.marca{display:flex; align-items:center; gap:11px; flex:1; min-width:0}
+.marca .glifo{width:28px; height:28px; flex:0 0 28px}
+.marca b{font:600 14px/1 var(--d-display); letter-spacing:.14em; color:var(--text)}
+.icone-btn{background:none; border:0; color:var(--dim); cursor:pointer; padding:6px; border-radius:9px;
+  display:grid; place-items:center; transition:background .15s,color .15s; box-shadow:none}
+.icone-btn:hover{background:var(--acc-soft); color:var(--text)}
+.hist-wrap{display:flex; flex-direction:column; gap:12px; flex:1; min-height:0}
+.novo{display:flex; align-items:center; justify-content:center; gap:4px; width:100%;
+  padding:11px 14px; border-radius:11px; cursor:pointer; color:#140c26; font:600 13px var(--d-ui);
+  background:linear-gradient(180deg,var(--acc-2),var(--acc)); border:0;
+  box-shadow:0 10px 26px -12px rgba(166,107,255,.7)}
+.novo:hover{filter:brightness(1.06)}
+.hist-mais{font-size:15px; line-height:1}
+.sec{font:500 10px var(--d-mono); letter-spacing:.2em; color:var(--faint); text-transform:uppercase; padding:2px 6px}
+.hist{display:flex; flex-direction:column; gap:1px; overflow-y:auto; flex:1; min-height:0}
+.hist:empty::before{content:"Sem conversas ainda."; color:var(--faint); font-size:12px; padding:8px 12px}
+.hist-item{display:block; width:100%; text-align:left; background:none; border:0; box-shadow:none;
+  padding:9px 12px; border-radius:9px; cursor:pointer; color:var(--dim); font-family:var(--d-ui); letter-spacing:normal}
+.hist-item:hover{background:var(--acc-soft); color:var(--text)}
+.hist-tit{font-size:13px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.hist-sub{font-size:10.5px; color:var(--faint); margin-top:2px; font-variant-numeric:tabular-nums}
+.hist-vazio{color:var(--faint); font-size:12px; padding:8px 12px}
+.rodape{display:flex; flex-direction:column; gap:3px; border-top:1px solid var(--line); padding-top:10px}
+.item{display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:9px; color:var(--dim);
+  font:500 13px var(--d-ui); letter-spacing:normal; cursor:pointer; background:none; border:0; width:100%; text-align:left; box-shadow:none}
+.item:hover{background:var(--acc-soft); color:var(--text)}
+.chip-online{display:flex; align-items:center; gap:8px; padding:8px 12px; font-size:12px; color:var(--dim)}
+.chip-online b{color:var(--dim); font-weight:500; font-family:var(--d-mono); font-size:11.5px}
+.ponto{width:7px; height:7px; flex:0 0 7px; border-radius:50%; background:var(--ok); box-shadow:0 0 10px var(--ok)}
 
-/* ---------- Painéis: superfície com luz modelada ---------- */
-.panel{position:relative;min-height:0;display:flex;flex-direction:column;
- background:linear-gradient(177deg,var(--vidro-1),var(--vidro-2));
- border:1px solid var(--line);border-radius:var(--r);padding:17px;
- backdrop-filter:blur(7px);
- box-shadow:var(--sombra),inset 0 1px 0 var(--realce)}
-.panel h2{margin:0 0 15px;font:500 11px Orbitron,sans-serif;letter-spacing:.2em;color:var(--acc-2)}
-/* Cabeçalho da Conversa: título à esquerda, histórico à direita (saiu do
-   rodapé, que estava cheio). */
-.conversa-cab{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}
-.conversa-cab h2{margin:0}
-.iconbtn.fino{width:34px;height:34px;min-width:34px;border-radius:9px}
-.iconbtn.fino svg{width:17px;height:17px}
+/* ---- conversa ---- */
+.chat{flex:1; min-width:0; display:flex; flex-direction:column; position:relative}
+.topbar{display:flex; align-items:center; gap:10px;
+  padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(14px,env(safe-area-inset-left,0px));
+  border-bottom:1px solid var(--line)}
+.abre-lateral{display:none; background:none; border:0; color:var(--dim); cursor:pointer; padding:6px; border-radius:9px; box-shadow:none}
+.abre-lateral:hover{background:var(--acc-soft); color:var(--text)}
+.app.recolhida .abre-lateral{display:grid; place-items:center}
+.cerebro{position:relative; display:flex; align-items:center; gap:8px; background:var(--panel);
+  border:1px solid var(--line-2); border-radius:11px; padding:0 10px 0 13px}
+.cerebro:hover{border-color:var(--acc)}
+.cereb-pt{width:7px; height:7px; border-radius:50%; background:var(--acc); box-shadow:0 0 9px var(--acc)}
+.cerebro-lb{font:500 13px var(--d-ui); color:var(--dim)}
+.cerebro select{background:none; border:0; outline:0; color:var(--text); font:600 13px var(--d-ui); padding:8px 4px; cursor:pointer}
+.cerebro select option{background:#120c28; color:var(--text)}
+.espaco{flex:1}
+.btn-sis{width:34px; height:34px; display:grid; place-items:center; border-radius:10px; background:none;
+  border:1px solid transparent; color:var(--faint); cursor:pointer; transition:all .15s; box-shadow:none}
+.btn-sis:hover{color:var(--text); background:var(--acc-soft); border-color:var(--line)}
+.btn-sis.ativo{color:var(--acc-2); background:var(--acc-soft); border-color:var(--line-2)}
 
-/* Blocos do SISTEMA, com fio separador e título discreto. */
-.bloco{padding-bottom:13px;margin-bottom:13px;border-bottom:1px solid var(--line)}
-.bloco-tit{font:500 9px Orbitron,sans-serif;letter-spacing:.17em;color:var(--faint);margin-bottom:11px}
-.stat{margin-bottom:11px}.stat:last-child{margin-bottom:0}
-.stat>div{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim)}
-.stat>div>span+span{color:var(--text);text-align:right;font-variant-numeric:tabular-nums;
- overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bar{height:4px;margin-top:7px;border-radius:3px;background:rgba(150,118,240,.12);position:relative;overflow:hidden}
-.bar i{position:absolute;inset:0 auto 0 0;width:0;border-radius:3px;
- background:linear-gradient(90deg,rgba(166,107,255,.6),var(--acc-2));
- box-shadow:0 0 10px rgba(166,107,255,.55);transition:width .8s cubic-bezier(.2,.7,.2,1)}
+.corpo{flex:1; min-height:0; display:flex; flex-direction:column; position:relative; padding:18px max(16px,env(safe-area-inset-left,0px)) 6px}
+.boasvindas{flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; overflow-y:auto}
+body[data-conversa="on"] .boasvindas{display:none}
+.saud{font:600 clamp(22px,4.6vw,30px)/1.15 var(--d-display); letter-spacing:.04em; text-wrap:balance; margin:0 0 8px}
+.saud .g{background:linear-gradient(92deg,var(--acc-2),var(--pink)); -webkit-background-clip:text; background-clip:text; color:transparent}
+.sub-bv{color:var(--dim); font-size:14px; max-width:46ch; line-height:1.5; margin:0 auto}
+.cards{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; width:100%; max-width:640px; margin-top:26px}
+.card{text-align:left; cursor:pointer; padding:14px; border-radius:13px; background:var(--panel-2);
+  border:1px solid var(--line); box-shadow:inset 0 1px 0 var(--realce); transition:transform .14s, border-color .14s; font-family:var(--d-ui); letter-spacing:normal}
+.card:hover{transform:translateY(-3px); border-color:var(--line-2)}
+.card .ic{width:30px; height:30px; border-radius:9px; display:grid; place-items:center; background:var(--acc-soft); color:var(--acc-2); margin-bottom:10px}
+.card b{display:block; font:600 13px var(--d-ui); margin-bottom:3px}
+.card span{color:var(--faint); font-size:12px; line-height:1.4}
+#log{flex:1; min-height:0; overflow:auto; display:none; flex-direction:column; gap:17px; font-size:14.5px; line-height:1.62; padding:6px 9px 6px 2px; max-width:860px; width:100%; margin:0 auto}
+body[data-conversa="on"] #log{display:flex}
 
-/* Linhas de sessão (sem barra): rótulo e valor; valor quebra, não corta. */
-.linhainfo{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--dim);margin-bottom:8px}
-.linhainfo:last-child{margin-bottom:0}
-.linhainfo>span+span{color:var(--text);text-align:right;word-break:break-word}
-
-/* Controles ancorados no rodapé do painel (preenchem o vão). */
-/* Os controles fluem logo após a Sessão (antes eram empurrados ao fundo
-   com margin-top:auto, e com 3 seletores o último vazava para fora do
-   painel, invadindo o rodapé). */
-.controles{margin-top:14px;padding-top:13px;border-top:1px solid var(--line);
- display:flex;flex-direction:column;gap:10px}
-/* Painel SISTEMA rola se a janela for baixa demais, em vez de vazar. */
-.sistema{overflow-y:auto}
-.campo label{display:block;font:500 9px Orbitron,sans-serif;letter-spacing:.14em;color:var(--faint);margin-bottom:5px}
-.campo select{width:100%}
-
-/* ---------- Conversa ---------- */
-.conversa{min-height:0}
-#log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:17px;
- font-size:14.5px;line-height:1.62;padding-right:9px}
-#log:empty::before{content:"Comece quando quiser — escreva abaixo ou toque no microfone para falar.";
- margin:auto;max-width:34ch;text-align:center;color:var(--faint);font-size:13px;line-height:1.7}
-.msg{padding-left:14px;border-left:2px solid var(--line-2)}
-.msg small{display:flex;gap:10px;align-items:baseline;margin-bottom:6px;font-size:10px;letter-spacing:.09em}
+/* ===== mensagens e markdown (iguais à engine) ===== */
+.msg{padding-left:14px; border-left:2px solid var(--line-2)}
+.msg small{display:flex; gap:10px; align-items:baseline; margin-bottom:6px; font-size:10px; letter-spacing:.09em}
 .msg .papel{color:var(--dim)}
-.msg .hora{color:var(--faint);font-variant-numeric:tabular-nums}
+.msg .hora{color:var(--faint); font-variant-numeric:tabular-nums}
 .msg.nebell{border-color:var(--acc)}
 .msg.nebell .papel{color:var(--acc-2)}
 .msg .linha{margin:0 0 3px}
-.msg strong{color:#fff;font-weight:700}
-.msg em{font-style:italic;color:var(--text)}
-.msg code{font-family:"Share Tech Mono",monospace;background:rgba(166,107,255,.1);
- border:1px solid var(--line-2);border-radius:5px;padding:0 5px}
-.msg ul{margin:6px 0;padding-left:18px;list-style:none}
-.msg ul li{margin:3px 0;position:relative;padding-left:2px}
-.msg ul li::before{content:"";position:absolute;left:-14px;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--acc);opacity:.85}
-.msg ol{margin:6px 0;padding-left:24px;list-style:decimal}
+.msg strong{color:#fff; font-weight:700}
+.msg em{font-style:italic; color:var(--text)}
+.msg code{font-family:var(--d-mono); background:rgba(166,107,255,.1); border:1px solid var(--line-2); border-radius:5px; padding:0 5px}
+.msg ul{margin:6px 0; padding-left:18px; list-style:none}
+.msg ul li{margin:3px 0; position:relative; padding-left:2px}
+.msg ul li::before{content:""; position:absolute; left:-14px; top:.62em; width:5px; height:5px; border-radius:50%; background:var(--acc); opacity:.85}
+.msg ol{margin:6px 0; padding-left:24px; list-style:decimal}
 .msg ol li{margin:3px 0}
 .msg ol li::marker{color:var(--acc-2)}
-.msg .titulo{margin:8px 0 4px;font:600 13px Orbitron,sans-serif;letter-spacing:.04em;color:var(--acc-2)}
+.msg .titulo{margin:8px 0 4px; font:600 13px var(--d-display); letter-spacing:.04em; color:var(--acc-2)}
 .msg .titulo:first-child{margin-top:0}
-.msg .ref{color:var(--acc-2);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:2px}
-/* Bloco de código: barra no topo (linguagem + copiar/baixar) e o corpo. */
-.codebloco{margin:10px 0;border:1px solid var(--line-2);border-radius:10px;background:rgba(4,3,12,.6);overflow:hidden}
-.cb-barra{display:flex;align-items:center;justify-content:space-between;gap:10px;
- padding:7px 10px;border-bottom:1px solid var(--line);background:rgba(166,107,255,.06)}
-.cb-lang{font:600 9px Orbitron,sans-serif;letter-spacing:.14em;color:var(--faint);text-transform:lowercase}
-.cb-acoes{display:flex;gap:6px}
-.cb-bt{padding:5px 11px;font:500 9px Orbitron,sans-serif;letter-spacing:.1em;border-radius:7px;
- background:var(--panel);border:1px solid var(--line-2);color:var(--acc);cursor:pointer}
-.cb-bt:hover{background:var(--acc-soft);border-color:var(--acc)}
-.codebloco pre{margin:0;padding:12px 14px;overflow:auto;max-height:320px}
-.codebloco code{display:block;background:none;border:0;padding:0;white-space:pre;color:var(--text);
- font-family:"Share Tech Mono",ui-monospace,monospace;font-size:12.5px;line-height:1.55}
-/* Barras de rolagem discretas e no tema (antes a barra padrão do sistema
-   no bloco de código fazia parecer que a interface tinha quebrado). */
-.codebloco pre::-webkit-scrollbar,.tabela-wrap::-webkit-scrollbar{width:9px;height:9px}
-.codebloco pre::-webkit-scrollbar-thumb,.tabela-wrap::-webkit-scrollbar-thumb{
- background:rgba(166,107,255,.28);border-radius:6px;border:2px solid transparent;background-clip:padding-box}
-.codebloco pre::-webkit-scrollbar-thumb:hover,.tabela-wrap::-webkit-scrollbar-thumb:hover{background:rgba(166,107,255,.5);background-clip:padding-box}
+.msg .ref{color:var(--acc-2); text-decoration:underline; text-decoration-color:var(--line-2); text-underline-offset:2px}
+.codebloco{margin:10px 0; border:1px solid var(--line-2); border-radius:10px; background:rgba(4,3,12,.6); overflow:hidden}
+.cb-barra{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 10px; border-bottom:1px solid var(--line); background:rgba(166,107,255,.06)}
+.cb-lang{font:600 9px var(--d-display); letter-spacing:.14em; color:var(--faint); text-transform:lowercase}
+.cb-acoes{display:flex; gap:6px}
+.cb-bt{padding:5px 11px; font:500 9px var(--d-display); letter-spacing:.1em; border-radius:7px; background:var(--panel); border:1px solid var(--line-2); color:var(--acc); cursor:pointer}
+.cb-bt:hover{background:var(--acc-soft); border-color:var(--acc)}
+.codebloco pre{margin:0; padding:12px 14px; overflow:auto; max-height:320px}
+.codebloco code{display:block; background:none; border:0; padding:0; white-space:pre; color:var(--text); font-family:var(--d-mono); font-size:12.5px; line-height:1.55}
+.codebloco pre::-webkit-scrollbar,.tabela-wrap::-webkit-scrollbar{width:9px; height:9px}
+.codebloco pre::-webkit-scrollbar-thumb,.tabela-wrap::-webkit-scrollbar-thumb{background:rgba(166,107,255,.28); border-radius:6px; border:2px solid transparent; background-clip:padding-box}
+.codebloco pre::-webkit-scrollbar-thumb:hover,.tabela-wrap::-webkit-scrollbar-thumb:hover{background:rgba(166,107,255,.5); background-clip:padding-box}
 .codebloco pre::-webkit-scrollbar-track,.tabela-wrap::-webkit-scrollbar-track{background:transparent}
-/* Tabela */
-.tabela-wrap{margin:9px 0;overflow:auto;border:1px solid var(--line-2);border-radius:10px}
-.md-tabela{border-collapse:collapse;width:100%;font-size:13px}
-.md-tabela th,.md-tabela td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
-.md-tabela th{font:600 10px Orbitron,sans-serif;letter-spacing:.1em;color:var(--acc-2);
- background:rgba(166,107,255,.08);position:sticky;top:0}
+.tabela-wrap{margin:9px 0; overflow:auto; border:1px solid var(--line-2); border-radius:10px}
+.md-tabela{border-collapse:collapse; width:100%; font-size:13px}
+.md-tabela th,.md-tabela td{padding:8px 12px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap}
+.md-tabela th{font:600 10px var(--d-display); letter-spacing:.1em; color:var(--acc-2); background:rgba(166,107,255,.08); position:sticky; top:0}
 .md-tabela tbody tr:last-child td{border-bottom:0}
 .md-tabela tbody tr:hover{background:rgba(166,107,255,.05)}
-/* Gráfico de barras */
-.grafico{margin:10px 0;padding:12px 14px 10px;border:1px solid var(--line-2);border-radius:10px;background:rgba(4,3,12,.45)}
-.grafico-tit{font:600 11px Orbitron,sans-serif;letter-spacing:.08em;color:var(--acc-2);margin-bottom:12px;text-align:center}
-.grafico-barras{display:flex;align-items:flex-end;justify-content:space-around;gap:8px;min-height:150px}
-.g-col{display:flex;flex-direction:column;align-items:center;gap:5px;flex:1;min-width:0}
-.g-val{font-size:11px;color:var(--text);font-variant-numeric:tabular-nums}
-.g-bar{width:72%;max-width:46px;border-radius:5px 5px 0 0;
- background:linear-gradient(180deg,var(--acc-2),var(--acc));box-shadow:0 0 12px rgba(166,107,255,.4);
- transition:height .5s cubic-bezier(.2,.7,.2,1)}
-.g-rot{font-size:10px;color:var(--dim);text-align:center;overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap}
-.g-cru{margin:0;white-space:pre-wrap;color:var(--dim);font-size:12px}
-/* Confirmação de troca de modelo: botões na bolha. */
-.confirma-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px;align-items:center}
-.conf-bt{padding:8px 13px;border-radius:9px;font:500 10px Orbitron,sans-serif;letter-spacing:.08em;
- background:var(--panel);border:1px solid var(--line-2);color:var(--acc);cursor:pointer;transition:background .15s,border-color .15s}
-.conf-bt:hover{background:var(--acc-soft);border-color:var(--acc)}
-.conf-bt.conf-sim{background:rgba(166,107,255,.18);border-color:var(--acc);color:#fff}
-.conf-bt:disabled{opacity:.4;cursor:default}
-.conf-feito{font-size:11px;color:var(--faint);letter-spacing:.04em;margin-left:2px}
-.msg.streaming>div:last-child::after{content:"▊";color:var(--acc);animation:pisca 1s steps(2) infinite}
-/* Ela terminou num bloco (código/tabela/gráfico): sem o quadradinho solto. */
+.grafico{margin:10px 0; padding:12px 14px 10px; border:1px solid var(--line-2); border-radius:10px; background:rgba(4,3,12,.45)}
+.grafico-tit{font:600 11px var(--d-display); letter-spacing:.08em; color:var(--acc-2); margin-bottom:12px; text-align:center}
+.grafico-barras{display:flex; align-items:flex-end; justify-content:space-around; gap:8px; min-height:150px}
+.g-col{display:flex; flex-direction:column; align-items:center; gap:5px; flex:1; min-width:0}
+.g-val{font-size:11px; color:var(--text); font-variant-numeric:tabular-nums}
+.g-bar{width:72%; max-width:46px; border-radius:5px 5px 0 0; background:linear-gradient(180deg,var(--acc-2),var(--acc)); box-shadow:0 0 12px rgba(166,107,255,.4); transition:height .5s cubic-bezier(.2,.7,.2,1)}
+.g-rot{font-size:10px; color:var(--dim); text-align:center; overflow:hidden; text-overflow:ellipsis; max-width:100%; white-space:nowrap}
+.g-cru{margin:0; white-space:pre-wrap; color:var(--dim); font-size:12px}
+.confirma-acoes{display:flex; flex-wrap:wrap; gap:8px; margin-top:9px; align-items:center}
+.conf-bt{padding:8px 13px; border-radius:9px; font:500 10px var(--d-display); letter-spacing:.08em; background:var(--panel); border:1px solid var(--line-2); color:var(--acc); cursor:pointer; transition:background .15s,border-color .15s}
+.conf-bt:hover{background:var(--acc-soft); border-color:var(--acc)}
+.conf-bt.conf-sim{background:rgba(166,107,255,.18); border-color:var(--acc); color:#fff}
+.conf-bt:disabled{opacity:.4; cursor:default}
+.conf-feito{font-size:11px; color:var(--faint); letter-spacing:.04em; margin-left:2px}
+.msg.streaming>div:last-child::after{content:"▊"; color:var(--acc); animation:pisca 1s steps(2) infinite}
 .msg.streaming>div.fim-bloco::after{content:none}
 @keyframes pisca{50%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.msg.streaming>div:last-child::after{animation:none}}
 
-/* ---------- O NÚCLEO (herói) ---------- */
-.hudbox{background:linear-gradient(177deg,rgba(14,9,30,.6),var(--bg2));
- align-items:center;justify-content:center;gap:0;text-align:center}
-/* Moldura do núcleo: a vinheta funde a borda quadrada do canvas no
-   painel (vira um orbe), e um brilho-chão na cor do estado dá a
-   sensação de a nuvem repousar sobre luz. */
-.nucleo{position:relative;width:100%;max-width:290px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;overflow:visible}
-.nucleo::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;
- background:radial-gradient(circle at 50% 46%,transparent 54%,var(--bg2) 86%)}
-.nucleo::before{content:"";position:absolute;left:50%;bottom:2%;transform:translateX(-50%);
- width:72%;height:22%;pointer-events:none;z-index:1;border-radius:50%;
- background:radial-gradient(ellipse,color-mix(in srgb,var(--state) 55%,transparent),transparent 70%);
- filter:blur(11px);opacity:calc(.42 + var(--voz,0)*.5);transition:background .5s,opacity .12s}
-/* Aura viva: um halo na cor do estado que RESPIRA devagar e INCHA com a
-   voz (--voz). É o que faz a NEBELL parecer um ser que pulsa, não um
-   gráfico. Fica atrás do orbe, então não entulha nada. */
-.aura{position:absolute;inset:-30%;z-index:0;pointer-events:none;border-radius:50%;
- background:radial-gradient(circle,color-mix(in srgb,var(--state) 60%,transparent),transparent 60%);
- filter:blur(17px);opacity:calc(.16 + var(--voz,0)*.6);transition:opacity .12s;
- animation:auraResp 6.5s ease-in-out infinite}
-@keyframes auraResp{0%,100%{transform:scale(.95)}50%{transform:scale(1.06)}}
-@media (prefers-reduced-motion:reduce){.aura{animation:none}}
-#hud{position:relative;z-index:1;width:100%;height:100%;display:block}
-/* Módulo de status: ponto vivo + estado + sublinha + atividade. */
-.status{margin-top:16px;display:flex;flex-direction:column;align-items:center;gap:4px}
-.status-linha{display:flex;align-items:center;gap:9px}
-.viva{width:7px;height:7px;border-radius:50%;background:var(--state);
- box-shadow:0 0 calc(9px + var(--voz,0)*18px) var(--state);animation:bater 2.4s ease-in-out infinite;transition:background .4s}
-@keyframes bater{0%,100%{opacity:.45;transform:scale(.82)}50%{opacity:1;transform:scale(1)}}
-@media (prefers-reduced-motion:reduce){.viva{animation:none}}
-#state{font:700 15px Orbitron,sans-serif;letter-spacing:.26em;color:var(--state);
- text-shadow:0 0 18px color-mix(in srgb,var(--state) 55%,transparent);transition:color .4s}
-#sub{color:var(--dim);font-size:11px;letter-spacing:.14em}
-#work{margin-top:9px;color:#ffb44d;font-size:11.5px;letter-spacing:.1em;min-height:15px;opacity:0;transition:opacity .2s}
-#work.on{opacity:1}
-
-/* ---------- Rodapé: barra de comando ---------- */
-footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.in{flex:1;min-width:240px;display:flex;align-items:center;gap:12px;
- border:1px solid var(--line-2);border-radius:11px;padding:0 16px;
- background:linear-gradient(177deg,var(--vidro-1),var(--vidro-2));
- box-shadow:inset 0 1px 0 var(--realce);transition:border-color .18s,box-shadow .18s}
-.in:focus-within{border-color:var(--acc);box-shadow:inset 0 1px 0 var(--realce),0 0 0 3px rgba(166,107,255,.14)}
-.in span{color:var(--acc)}
-input{flex:1;background:none;border:0;outline:0;color:var(--text);font:inherit;padding:14px 0}
-input::placeholder{color:var(--faint)}
-
-/* Botões: um sistema só. O especial vem de UMA cor por função. */
-button{background:linear-gradient(177deg,var(--vidro-1),var(--vidro-2));color:var(--acc);
- border:1px solid var(--line-2);border-radius:11px;font:500 11px Orbitron,sans-serif;
- letter-spacing:.12em;padding:12px 14px;cursor:pointer;box-shadow:inset 0 1px 0 var(--realce)}
-button:hover{background:var(--acc-soft)}
-.iconbtn{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;min-width:48px;padding:0;color:var(--acc);
- transition:background .15s,border-color .15s,color .15s,box-shadow .2s,transform .08s}
-.iconbtn:hover{background:var(--acc-soft);border-color:var(--acc)}
-.iconbtn svg{width:20px;height:20px;display:block;pointer-events:none}
-.iconbtn:disabled{opacity:.45;cursor:default}
-.iconbtn:active{transform:translateY(1px)}
-/* Microfone aberto (clique-para-falar): aceso em violeta, pulsando. */
-/* Microfone de 3 modos: mostra só o ícone do modo atual. */
+/* ---- barra de escrita ---- */
+.composer{padding:8px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+#work{max-width:860px; margin:0 auto 8px; color:#ffb44d; font-size:11.5px; letter-spacing:.08em; min-height:0; opacity:0; transition:opacity .2s; text-align:center}
+#work.on{opacity:1; min-height:15px}
+.caixa{max-width:860px; margin:0 auto; background:var(--panel); border:1px solid var(--line-2); border-radius:18px; padding:8px 8px 8px 10px; box-shadow:var(--sombra), inset 0 1px 0 var(--realce)}
+.caixa:focus-within{border-color:var(--acc)}
+.linha-txt{display:flex; align-items:center; gap:8px}
+.in-x{width:34px; height:34px; flex:0 0 34px; border-radius:50%; display:grid; place-items:center; cursor:pointer;
+  background:rgba(255,93,120,.12); border:1px solid rgba(255,93,120,.4); color:#ff9bac; box-shadow:none; padding:0}
+.in-x[hidden]{display:none}
+.in-x:hover{background:rgba(255,93,120,.2); border-color:var(--danger)}
+.prompt{flex:1; min-width:0; background:none; border:0; outline:0; color:var(--text); font:400 15px var(--d-ui); padding:8px 6px}
+.prompt::placeholder{color:var(--faint)}
+.mic,.enviar{width:40px; height:40px; flex:0 0 40px; border-radius:50%; cursor:pointer; display:grid; place-items:center; border:0; padding:0; box-shadow:none}
+.mic{background:var(--acc-soft); color:var(--acc-2); border:1px solid var(--line-2)}
+.mic:hover{border-color:var(--acc)}
+.mic svg{width:19px; height:19px}
 #micbtn .ic{display:none}
 #micbtn[data-modo="mic"] .ic-mic{display:block}
 #micbtn[data-modo="enviar"] .ic-enviar{display:block}
 #micbtn[data-modo="parar"] .ic-parar{display:block}
-/* Ouvindo agora (enviar): aceso em violeta, pulsando. */
-#micbtn[data-modo="enviar"]{border-color:var(--acc);color:#fff;background:rgba(166,107,255,.2);
- box-shadow:inset 0 1px 0 var(--realce),0 0 0 1px rgba(166,107,255,.35);animation:micpulsa 1.5s ease-in-out infinite}
-@keyframes micpulsa{0%,100%{box-shadow:inset 0 1px 0 var(--realce),0 0 0 1px rgba(166,107,255,.3)}
- 50%{box-shadow:inset 0 1px 0 var(--realce),0 0 18px 2px rgba(166,107,255,.5)}}
-/* Interromper (parar): fica vermelho, como o antigo botão de parar. */
-#micbtn[data-modo="parar"]{border-color:rgba(255,93,120,.5);color:#ff9bac;background:rgba(255,93,120,.12)}
-#micbtn[data-modo="parar"]:hover{background:rgba(255,93,120,.2);border-color:var(--danger)}
-@media (prefers-reduced-motion:reduce){#micbtn[data-modo="enviar"]{animation:none}}
-/* X de cancelar a gravação, dentro da caixa de texto, à esquerda. */
-.in-x{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;min-width:30px;
- padding:0;border-radius:8px;border:1px solid rgba(255,93,120,.5);background:rgba(255,93,120,.12);
- color:#ff9bac;cursor:pointer}
-.in-x:hover{background:rgba(255,93,120,.22);border-color:var(--danger)}
-.in-x svg{width:15px;height:15px}
-.in-x[hidden]{display:none}   /* o display acima anula o [hidden]; reforça */
+#micbtn[data-modo="enviar"]{background:rgba(166,107,255,.22); border-color:var(--acc); color:#fff; animation:micpulsa 1.5s ease-in-out infinite}
+@keyframes micpulsa{0%,100%{box-shadow:0 0 0 1px rgba(166,107,255,.3)}50%{box-shadow:0 0 16px 2px rgba(166,107,255,.5)}}
+#micbtn[data-modo="parar"]{background:rgba(255,93,120,.14); border-color:rgba(255,93,120,.5); color:#ff9bac}
+#micbtn[data-modo="parar"]:hover{background:rgba(255,93,120,.22); border-color:var(--danger)}
+.enviar{background:linear-gradient(180deg,var(--acc-2),var(--acc)); color:#140c26; box-shadow:0 8px 20px -10px rgba(166,107,255,.8)}
+.ferramentas{display:flex; align-items:center; gap:7px; padding:4px 2px 2px; flex-wrap:wrap}
+.pill{display:flex; align-items:center; gap:7px; cursor:pointer; background:none; border:1px solid var(--line); color:var(--dim);
+  padding:6px 11px; border-radius:10px; font:500 12px var(--d-ui); letter-spacing:normal; box-shadow:none}
+.pill:hover{border-color:var(--line-2); color:var(--text); background:var(--acc-soft)}
+.dica{max-width:860px; margin:8px auto 0; text-align:center; color:var(--faint); font-size:11px}
 
-select{background:var(--vidro-2);color:var(--text);border:1px solid var(--line-2);border-radius:9px;
- font:11px "Share Tech Mono",monospace;padding:11px 12px;max-width:100%;outline:0;cursor:pointer}
-select:focus{border-color:var(--acc)}
-
-/* ---------- Esforço ---------- */
-.effort-wrap{position:relative;display:inline-flex}
-.effort-pop{position:absolute;bottom:calc(100% + 11px);right:-4px;z-index:60;
- background:linear-gradient(177deg,var(--vidro-1),var(--vidro-2));border:1px solid var(--line-2);border-radius:12px;
- padding:13px 14px 11px;width:238px;box-shadow:var(--sombra),inset 0 1px 0 var(--realce);backdrop-filter:blur(8px)}
+/* ---- esforço VERTICAL (botão único + pista animada) ---- */
+.effort-wrap{position:relative; display:inline-flex}
+.btn-esf{display:flex; align-items:center; gap:6px; cursor:pointer; background:none; border:1px solid var(--line);
+  color:var(--dim); padding:6px 10px; border-radius:10px; font:500 12px var(--d-ui); letter-spacing:normal; box-shadow:none}
+.btn-esf:hover{border-color:var(--line-2); color:var(--text); background:var(--acc-soft)}
+.esf-ic{display:inline-flex; align-items:flex-end; gap:2px; height:13px}
+.esf-ic i{width:3px; border-radius:1px; background:var(--faint); transition:background .2s}
+.esf-ic i:nth-child(1){height:5px} .esf-ic i:nth-child(2){height:9px} .esf-ic i:nth-child(3){height:13px}
+.btn-esf[data-nivel="rapido"] .esf-ic i:nth-child(1){background:var(--blue)}
+.btn-esf[data-nivel="normal"] .esf-ic i:nth-child(1),
+.btn-esf[data-nivel="normal"] .esf-ic i:nth-child(2){background:var(--acc-2)}
+.btn-esf[data-nivel="alto"] .esf-ic i{background:var(--pink)}
+.effort-pop{position:absolute; bottom:calc(100% + 11px); left:-4px; z-index:60;
+  background:linear-gradient(177deg,#160f30,#0c0820); border:1px solid var(--line-2); border-radius:14px;
+  padding:14px 16px 12px; width:168px; box-shadow:var(--sombra),inset 0 1px 0 var(--realce)}
 .effort-pop[hidden]{display:none}
-.ep-titulo{font:500 9px Orbitron,sans-serif;letter-spacing:.2em;color:var(--faint);text-align:center}
-.ep-nome{font:700 12px Orbitron,sans-serif;letter-spacing:.24em;text-align:center;margin:5px 0 10px;transition:color .25s;color:var(--acc-2)}
-.ef-track{position:relative;height:32px;border:1px solid var(--line-2);border-radius:16px;overflow:hidden;
- background:#06050e;cursor:pointer;touch-action:none;user-select:none}
-.ef-fill{position:absolute;left:0;top:0;height:100%;width:50%;overflow:hidden;border-radius:16px 2px 2px 16px;transition:width .16s}
-.ef-fill canvas{position:absolute;left:0;top:0;height:100%;display:block}
-.ef-ball{position:absolute;top:50%;left:50%;width:20px;height:20px;border-radius:50%;transform:translate(-50%,-50%);
- background:#fff;box-shadow:0 0 10px rgba(255,255,255,.7),0 2px 6px rgba(0,0,0,.5);transition:left .16s;pointer-events:none}
-.ep-legenda{display:flex;justify-content:space-between;margin-top:8px;font:500 8px Orbitron,sans-serif;letter-spacing:.04em;color:var(--faint)}
-.effort-pop[data-nivel="rapido"] .ep-nome{color:#6ea8ff}
+.ep-titulo{font:500 9px var(--d-display); letter-spacing:.2em; color:var(--faint); text-align:center}
+.ep-nome{font:700 12px var(--d-display); letter-spacing:.18em; text-align:center; margin:5px 0 12px; transition:color .25s; color:var(--acc-2)}
+.effort-pop[data-nivel="rapido"] .ep-nome{color:var(--blue)}
 .effort-pop[data-nivel="normal"] .ep-nome{color:var(--acc-2)}
-.effort-pop[data-nivel="alto"]   .ep-nome{color:#ff6a98}
+.effort-pop[data-nivel="alto"]   .ep-nome{color:var(--pink)}
+.ef-area{display:flex; gap:12px; justify-content:center; align-items:stretch}
+.ep-legenda{display:flex; flex-direction:column; justify-content:space-between; height:160px;
+  font:500 8px var(--d-display); letter-spacing:.06em; color:var(--faint); text-align:right; padding:3px 0}
+.ef-track{position:relative; width:42px; height:160px; flex:0 0 42px; border:1px solid var(--line-2); border-radius:21px;
+  overflow:hidden; background:#06050e; cursor:pointer; touch-action:none; user-select:none}
+.ef-fill{position:absolute; left:0; bottom:0; width:100%; height:50%; overflow:hidden; border-radius:2px 2px 21px 21px; transition:height .16s}
+.ef-fill canvas{position:absolute; left:0; bottom:0; width:100%; display:block}
+.ef-ball{position:absolute; left:50%; top:50%; width:26px; height:26px; border-radius:50%; transform:translate(-50%,-50%);
+  background:#fff; box-shadow:0 0 10px rgba(255,255,255,.7),0 2px 6px rgba(0,0,0,.5); transition:top .16s; pointer-events:none}
+.ep-dica{margin-top:11px; font-size:10px; color:var(--faint); text-align:center; line-height:1.4}
 
-/* ---------- Histórico ---------- */
-.hist-wrap{position:relative;display:inline-flex}
-.hist-pop{position:absolute;top:calc(100% + 10px);right:0;width:322px;max-height:342px;display:flex;flex-direction:column;
- background:linear-gradient(177deg,var(--vidro-1),var(--vidro-2));border:1px solid var(--line-2);border-radius:12px;
- box-shadow:var(--sombra),inset 0 1px 0 var(--realce);backdrop-filter:blur(8px);z-index:30;overflow:hidden}
-.hist-pop[hidden]{display:none}
-.hist-cab{font:500 10px Orbitron,sans-serif;letter-spacing:.2em;color:var(--acc-2);padding:13px 14px;border-bottom:1px solid var(--line)}
-.hist-nova{display:flex;align-items:center;gap:8px;width:calc(100% - 16px);margin:8px;padding:10px 12px;border-radius:9px;
- background:var(--acc-soft);border:1px solid var(--line-2);color:var(--acc);font:500 11px Orbitron,sans-serif;letter-spacing:.1em;
- cursor:pointer;transition:background .15s,border-color .15s}
-.hist-nova:hover{background:rgba(166,107,255,.2);border-color:var(--acc)}
-.hist-mais{font-size:15px;line-height:1}
-.hist-lista{overflow:auto;padding:4px 8px 8px}
-.hist-item{display:block;width:100%;text-align:left;background:none;border:1px solid transparent;border-left:2px solid var(--line-2);
- border-radius:0 8px 8px 0;padding:10px 12px;margin:3px 0;cursor:pointer;color:var(--text);font:inherit;letter-spacing:normal;box-shadow:none}
-.hist-item:hover{border-color:var(--acc);background:rgba(166,107,255,.06)}
-.hist-tit{font-size:12.5px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hist-sub{font-size:10px;color:var(--faint);letter-spacing:.06em;margin-top:3px;font-variant-numeric:tabular-nums}
-.hist-vazio{color:var(--faint);font-size:11px;padding:16px 10px;text-align:center}
+/* ---- NÚCLEO (sempre visível, à direita) ---- */
+.nucleo-rail{width:252px; flex:0 0 252px; min-width:0; border-left:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(16,11,34,.5),rgba(8,6,20,.55));
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+  padding:20px max(16px,env(safe-area-inset-right,0px)) 20px 16px}
+.orbe{width:200px; aspect-ratio:1; position:relative; display:flex; align-items:center; justify-content:center}
+.orbe canvas{width:100%; height:100%; display:block; position:relative; z-index:1}
+.orbe::after{content:""; position:absolute; inset:0; z-index:2; pointer-events:none;
+  background:radial-gradient(circle at 50% 47%, transparent 52%, var(--bg) 88%)}
+.orbe .halo{position:absolute; inset:-14%; border-radius:50%; z-index:0;
+  background:radial-gradient(circle, color-mix(in srgb,var(--state) 48%,transparent), transparent 62%);
+  filter:blur(18px); opacity:calc(.5 + var(--voz,0)*.5); transition:opacity .12s; animation:respira 6.5s ease-in-out infinite}
+@keyframes respira{0%,100%{transform:scale(.95)}50%{transform:scale(1.07)}}
+body[data-respira="off"] .halo{animation:none}
+body[data-nucleo="off"] .orbe{display:none}
+.status{display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center}
+.status-linha{display:flex; align-items:center; gap:9px}
+.viva{width:7px; height:7px; border-radius:50%; background:var(--state); box-shadow:0 0 calc(9px + var(--voz,0)*18px) var(--state); animation:bater 2.4s ease-in-out infinite; transition:background .4s}
+@keyframes bater{0%,100%{opacity:.45; transform:scale(.82)}50%{opacity:1; transform:scale(1)}}
+#state{font:700 14px var(--d-display); letter-spacing:.24em; color:var(--state); text-shadow:0 0 18px color-mix(in srgb,var(--state) 55%,transparent); transition:color .4s}
+#sub{color:var(--dim); font-size:11px; letter-spacing:.12em}
+.status #work{margin:6px 0 0; max-width:none}
+.rail-sis{margin-top:4px; background:none; border:1px solid var(--line); color:var(--dim); cursor:pointer;
+  padding:7px 13px; border-radius:10px; font:500 11px var(--d-ui); box-shadow:none}
+.rail-sis:hover{border-color:var(--line-2); color:var(--text); background:var(--acc-soft)}
 
-/* ---------- Movimento (sóbrio) ---------- */
-@keyframes popIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
-@keyframes msgIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
-.hist-pop:not([hidden]),.effort-pop:not([hidden]){animation:popIn .17s ease-out}
-.msg{animation:msgIn .19s ease-out}
-@media (prefers-reduced-motion:reduce){
- .hist-pop:not([hidden]),.effort-pop:not([hidden]),.msg{animation:none}
- .iconbtn:active{transform:none}.bar i{transition:none}
+/* ---- painel SISTEMA (gaveta pela direita) ---- */
+.sistema{position:fixed; top:0; right:0; height:100%; width:320px; max-width:88vw; z-index:50;
+  border-left:1px solid var(--line-2); background:linear-gradient(180deg,#140d2e,#0a0720);
+  padding:18px max(16px,env(safe-area-inset-right,0px)) 18px 16px; overflow-y:auto; display:flex; flex-direction:column; gap:20px;
+  transform:translateX(100%); transition:transform .28s cubic-bezier(.4,0,.2,1); box-shadow:var(--sombra)}
+.sistema.abrir{transform:none}
+.sistema[hidden]{display:flex}
+.sis-cab{display:flex; align-items:center; justify-content:space-between}
+.relogio{text-align:right; font:400 11px var(--d-mono); color:var(--faint); letter-spacing:.1em}
+.relogio b{color:var(--dim); font-weight:500}
+.bloco-tit{font:500 10px var(--d-mono); letter-spacing:.2em; color:var(--faint); text-transform:uppercase; margin-bottom:12px}
+.stat{margin-bottom:13px}
+.stat:last-child{margin-bottom:0}
+.stat .top{display:flex; justify-content:space-between; font:500 12px var(--d-ui); margin-bottom:6px; color:var(--dim)}
+.stat .top b{font:600 12px var(--d-mono); color:var(--text)}
+.barra{height:6px; border-radius:4px; background:rgba(150,118,240,.12); position:relative; overflow:hidden}
+.barra i{position:absolute; inset:0 auto 0 0; width:0; border-radius:4px; background:linear-gradient(90deg,var(--acc),var(--acc-2)); box-shadow:0 0 10px rgba(166,107,255,.5); transition:width .8s cubic-bezier(.2,.7,.2,1)}
+.linhainfo{display:flex; justify-content:space-between; gap:10px; font-size:12px; color:var(--dim); margin-bottom:8px}
+.linhainfo:last-child{margin-bottom:0}
+.linhainfo b{color:var(--text); font-weight:500; text-align:right; font-family:var(--d-mono); font-size:11.5px; word-break:break-word}
+
+/* ---- Configurações ---- */
+.modal{position:fixed; inset:0; z-index:70; display:none; align-items:center; justify-content:center;
+  padding:max(18px,env(safe-area-inset-top,0px)) 16px calc(18px + env(safe-area-inset-bottom,0px));
+  background:rgba(4,3,12,.66); backdrop-filter:blur(3px)}
+.modal.abrir{display:flex}
+.cfg{width:min(560px,100%); max-height:100%; overflow-y:auto; background:linear-gradient(180deg,#140d2e,#0b0820);
+  border:1px solid var(--line-2); border-radius:18px; box-shadow:var(--sombra)}
+.cfg-cab{position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between;
+  padding:17px 18px; border-bottom:1px solid var(--line); background:linear-gradient(180deg,#140d2e,rgba(20,13,46,.85))}
+.cfg-cab b{font:600 14px var(--d-display); letter-spacing:.08em}
+.cfg-corpo{padding:6px 18px 20px}
+.cfg-sec{font:500 10px var(--d-mono); letter-spacing:.2em; color:var(--acc-2); text-transform:uppercase; margin:20px 0 4px}
+.cfg-lin{display:flex; align-items:center; gap:14px; padding:12px 0; border-bottom:1px solid var(--line)}
+.cfg-lin:last-child{border-bottom:0}
+.cfg-lin .txt{flex:1; min-width:0}
+.cfg-lin .txt b{display:block; font:500 13.5px var(--d-ui); color:var(--text)}
+.cfg-lin .txt span{display:block; font-size:11.5px; color:var(--faint); margin-top:2px; line-height:1.4}
+.cfg-sel{background:#0c0820; border:1px solid var(--line-2); color:var(--text); font:500 12.5px var(--d-ui); padding:8px 11px; border-radius:9px; cursor:pointer; max-width:52%; box-shadow:none}
+.cfg-sel option{background:#120c28}
+.cfg-nota{margin-top:18px; font-size:11.5px; color:var(--faint); line-height:1.5}
+.sw{position:relative; width:42px; height:24px; flex:0 0 42px; border-radius:13px; cursor:pointer; background:rgba(150,118,240,.2); border:1px solid var(--line-2); transition:background .18s; box-shadow:none}
+.sw::after{content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#cfc5f0; transition:transform .18s,background .18s}
+.sw.on{background:linear-gradient(90deg,var(--acc),var(--acc-2)); border-color:transparent}
+.sw.on::after{transform:translateX(18px); background:#fff}
+
+/* ---- véu ---- */
+.veu{position:fixed; inset:0; background:rgba(4,3,12,.6); z-index:40; display:none; backdrop-filter:blur(2px)}
+.veu.abrir{display:block}
+
+/* ---- responsivo ---- */
+@media (max-width:1040px){
+  .nucleo-rail{display:none}        /* janela estreita: a conversa ganha a largura; o núcleo volta ao alargar */
 }
-
-/* ---------- Responsivo ---------- */
-@media (max-width:900px){
- body{overflow:auto}.app{height:auto;min-height:100%;padding:14px}
- main{grid-template-columns:1fr}
- .hudbox{order:-1}.nucleo{max-width:240px}
- .sistema{min-height:auto}.controles{margin-top:16px}
- #log{max-height:50vh}
- footer{flex-wrap:wrap}
+@media (max-width:760px){
+  .cards{grid-template-columns:1fr; max-width:420px}
+  .sidebar{position:fixed; top:0; left:0; height:100%; z-index:45; transform:translateX(-100%); margin-left:0}
+  .app.recolhida .sidebar{margin-left:0}
+  .sidebar.abrir{transform:none}
+  .abre-lateral{display:grid; place-items:center}
+  .recolher{display:none}
 }
-
-/* ---------- Fundo galáctico ---------- */
-.estrelas{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
-.estrelas::before,.estrelas::after{content:"";position:absolute;inset:0;background-repeat:repeat}
-.estrelas::before{
- background-image:
-  radial-gradient(1px 1px at 12% 18%, rgba(255,255,255,.8), transparent),
-  radial-gradient(1px 1px at 34% 72%, rgba(185,222,255,.7), transparent),
-  radial-gradient(1px 1px at 58% 40%, rgba(255,255,255,.6), transparent),
-  radial-gradient(1px 1px at 81% 12%, rgba(205,232,255,.7), transparent),
-  radial-gradient(1px 1px at 91% 83%, rgba(255,255,255,.5), transparent),
-  radial-gradient(1px 1px at 47% 93%, rgba(255,255,255,.55), transparent),
-  radial-gradient(1px 1px at 68% 26%, rgba(230,240,255,.55), transparent);
- background-size:280px 280px;animation:cintilar 7s ease-in-out infinite}
-.estrelas::after{
- background-image:
-  radial-gradient(1.5px 1.5px at 23% 36%, rgba(255,255,255,.5), transparent),
-  radial-gradient(1.5px 1.5px at 72% 62%, rgba(150,200,255,.45), transparent),
-  radial-gradient(2px 2px at 50% 14%, rgba(255,255,255,.45), transparent),
-  radial-gradient(1.5px 1.5px at 88% 48%, rgba(190,215,255,.45), transparent);
- background-size:450px 450px;animation:cintilar 12s ease-in-out infinite reverse}
-@keyframes cintilar{0%,100%{opacity:.4}50%{opacity:.85}}
-@media (prefers-reduced-motion:reduce){.estrelas::before,.estrelas::after{animation:none;opacity:.65}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important} .halo,.viva,.msg.streaming>div:last-child::after{animation:none!important}}

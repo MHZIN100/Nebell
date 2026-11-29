@@ -37,10 +37,8 @@ WINDOW_TITLE = "N.E.B.E.L.L."
 # quem ja tinha um hud/index.html de uma versao anterior nunca recebia
 # as mudancas novas. Foi o que aconteceu com o botao ARQUIVO, que estava
 # no codigo e nao aparecia na janela.
-HUD_VERSAO = 34
+HUD_VERSAO = 35
 MARCA_DE_VERSAO = "nebell-hud-versao"
-MARCA_INTERFACE = "nebell-hud-interface"
-INTERFACE_PADRAO = "classica"
 WINDOW_WIDTH = 1180
 WINDOW_HEIGHT = 720
 BACKGROUND = "#02070d"
@@ -52,17 +50,7 @@ BACKGROUND = "#02070d"
 # que conferem marcadores nessa string. Assim a string nunca discorda do
 # que roda de verdade.
 FONTE_DIR = Path(__file__).resolve().parent / "hud_fonte"
-# Interface Nova: index.html + estilo.css próprios. O motor (app.js) e as
-# formas (formas.js) são COMPARTILHADOS — a mesma fiação serve as duas
-# aparências, então só há um lugar para corrigir um bug.
-FONTE_NOVA_DIR = Path(__file__).resolve().parent / "hud_fonte_nova"
 _ASSETS = ("index.html", "estilo.css", "formas.js", "app.js")
-_ASSETS_COMPARTILHADOS = ("formas.js", "app.js")   # sempre de hud_fonte/
-
-
-def _dir_da_interface(interface):
-    """Pasta de onde saem index.html + estilo.css de cada interface."""
-    return FONTE_NOVA_DIR if interface == "nova" else FONTE_DIR
 
 # Animacao de abertura (big bang): as particulas nascem num ponto e se
 # expandem. Ligada por padrao; o nebell.py a desliga a partir do
@@ -96,10 +84,9 @@ class HudBridge:
     guardadas e saem quando a pagina avisar que esta pronta.
     """
 
-    def __init__(self, html_path, log=print, interface=INTERFACE_PADRAO):
+    def __init__(self, html_path, log=print):
         self.html_path = Path(html_path)
         self.log = log
-        self.interface = "nova" if str(interface) == "nova" else "classica"
 
         self.window = None
         self.active = False
@@ -112,7 +99,6 @@ class HudBridge:
         self.on_files = None
         self.on_set_esforco = None
         self.on_set_voz = None
-        self.on_set_interface = None    # HUD->Python: trocar de interface (reinicia)
         self.on_escutar = None          # HUD->Python: clique no microfone (começar a ouvir)
         self.on_parar_escuta = None     # HUD->Python: enviar (para de gravar e manda)
         self.on_cancelar_escuta = None  # HUD->Python: X (descarta a gravação)
@@ -174,19 +160,6 @@ class HudBridge:
             if bridge.on_set_voz:
                 threading.Thread(
                     target=bridge.on_set_voz, args=(str(chave),), daemon=True
-                ).start()
-
-            return True
-
-        def set_interface(self, nome):
-            """O seletor de interface (Configurações): 'classica' ou 'nova'.
-            O Python grava a escolha e reinicia a janela na nova pele."""
-            bridge = self._bridge
-
-            if bridge.on_set_interface:
-                threading.Thread(
-                    target=bridge.on_set_interface, args=(str(nome),),
-                    daemon=True,
                 ).start()
 
             return True
@@ -357,19 +330,6 @@ class HudBridge:
 
         return int(achado.group(1)) if achado else 0
 
-    def interface_no_disco(self):
-        """Qual interface está gravada ('classica' se não houver marca)."""
-        try:
-            texto = self.html_path.read_text(encoding="utf-8", errors="replace")
-        except Exception:
-            return None
-
-        achado = re.search(
-            rf'{MARCA_INTERFACE}"\s+content="(\w+)"', texto
-        )
-
-        return achado.group(1) if achado else "classica"
-
     def ensure_html(self):
         """
         Garante que a pagina no disco (hud/) seja a desta versao.
@@ -381,32 +341,22 @@ class HudBridge:
         trabalho dela nao se perde.
         """
         destino = self.html_path.parent
-        tem_arq = self.html_path.is_file()
-        no_disco = self.versao_no_disco() if tem_arq else 0
-        iface_disco = self.interface_no_disco() if tem_arq else None
+        no_disco = self.versao_no_disco() if self.html_path.is_file() else 0
 
-        # Recopia quando a versão é mais velha OU quando a interface no
-        # disco não é a escolhida (troca de aparência força a troca dos
-        # arquivos, mesmo na mesma versão).
-        if no_disco >= HUD_VERSAO and iface_disco == self.interface:
+        if no_disco >= HUD_VERSAO:
             return self.html_path
 
-        if tem_arq:
+        if self.html_path.is_file():
             guardada = self.html_path.with_suffix(".anterior.html")
             try:
                 shutil.copy2(self.html_path, guardada)
             except Exception as exc:
                 self.log(f"[HUD] Não consegui guardar a página antiga: {exc}")
 
-        fonte_index = _dir_da_interface(self.interface)
         try:
             destino.mkdir(parents=True, exist_ok=True)
             for nome in _ASSETS:
-                # app.js e formas.js saem sempre de hud_fonte/ (motor
-                # compartilhado); index.html e estilo.css saem da pasta
-                # da interface escolhida.
-                origem = FONTE_DIR if nome in _ASSETS_COMPARTILHADOS else fonte_index
-                conteudo = (origem / nome).read_text(encoding="utf-8")
+                conteudo = (FONTE_DIR / nome).read_text(encoding="utf-8")
                 if nome == "index.html":
                     conteudo = _marcar_pagina(conteudo)
                 (destino / nome).write_text(conteudo, encoding="utf-8")
@@ -414,10 +364,9 @@ class HudBridge:
             self.log(f"[HUD] Não consegui atualizar a página: {exc}")
             return self.html_path
 
-        if no_disco or iface_disco != self.interface:
+        if no_disco:
             self.log(
-                f"[HUD] Página atualizada (versão {no_disco} -> {HUD_VERSAO}, "
-                f"interface {iface_disco} -> {self.interface}). "
+                f"[HUD] Página atualizada (versão {no_disco} -> {HUD_VERSAO}). "
                 f"A anterior ficou em {self.html_path.stem}.anterior.html."
             )
         return self.html_path
