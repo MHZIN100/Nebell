@@ -1,0 +1,690 @@
+<title>NEBELL</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* ----------------------------------------------------------------
+   NEBELL — protótipo de interface
+   Barra lateral recolhível · conversa com núcleo que respira ·
+   painel SISTEMA discreto · Configurações · esforço animado vertical.
+   Mundo visual único (escuro/violeta) → tema único, color-scheme:dark.
+---------------------------------------------------------------- */
+:root{
+  color-scheme: dark;
+  --bg:#060511; --bg-2:#04030c; --panel:rgba(20,14,42,.55);
+  --panel-2:rgba(30,21,60,.44); --line:rgba(150,118,240,.16);
+  --line-2:rgba(150,118,240,.30); --realce:rgba(188,160,255,.14);
+  --text:#ece6ff; --dim:#9f94c8; --faint:#6e6498;
+  --acc:#a66bff; --acc-2:#c89bff; --acc-soft:rgba(166,107,255,.14);
+  --pink:#ff6bd6; --blue:#6bb6ff; --danger:#ff5d78; --ok:#54e39b;
+  --r:14px; --sombra:0 22px 60px -26px rgba(0,0,0,.85);
+  --d-display:"Orbitron",sans-serif;
+  --d-mono:"Share Tech Mono",ui-monospace,monospace;
+  --d-ui:"Inter",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:
+    radial-gradient(1100px 680px at 78% -8%, rgba(166,107,255,.14), transparent 60%),
+    radial-gradient(900px 620px at 8% 108%, rgba(107,182,255,.09), transparent 62%),
+    var(--bg);
+  color:var(--text); font-family:var(--d-ui);
+  -webkit-font-smoothing:antialiased; overflow:hidden;
+}
+
+/* ---- casca do app ---- */
+.app{display:flex; height:100%; position:relative}
+
+/* ---- barra lateral ---- */
+.sidebar{
+  width:264px; flex:0 0 264px; min-width:0;
+  display:flex; flex-direction:column; gap:14px;
+  padding:16px max(14px,env(safe-area-inset-left,0px)) 16px;
+  background:linear-gradient(180deg, rgba(16,11,34,.72), rgba(8,6,20,.72));
+  border-right:1px solid var(--line);
+  transition:margin-left .3s cubic-bezier(.4,0,.2,1), transform .3s cubic-bezier(.4,0,.2,1);
+}
+/* recolhida no desktop: desliza pra fora e some do fluxo pela margem negativa */
+.app.recolhida .sidebar{margin-left:-264px}
+.cabeca{display:flex; align-items:center; gap:9px; padding:2px 2px 0}
+.marca{display:flex; align-items:center; gap:11px; flex:1; min-width:0}
+.marca .glifo{width:28px; height:28px; flex:0 0 28px}
+.marca b{font:600 14px/1 var(--d-display); letter-spacing:.14em; color:var(--text)}
+.icone-btn{background:none; border:0; color:var(--dim); cursor:pointer; padding:6px;
+  border-radius:9px; display:grid; place-items:center; transition:background .15s,color .15s}
+.icone-btn:hover{background:var(--acc-soft); color:var(--text)}
+.novo{
+  display:flex; align-items:center; gap:10px; width:100%;
+  padding:11px 14px; border-radius:11px; cursor:pointer;
+  color:#140c26; font:600 13px var(--d-ui); letter-spacing:.01em;
+  background:linear-gradient(180deg,var(--acc-2),var(--acc));
+  border:0; box-shadow:0 10px 26px -12px rgba(166,107,255,.7);
+}
+.novo:hover{filter:brightness(1.06)}
+.sec{font:500 10px var(--d-mono); letter-spacing:.2em; color:var(--faint);
+  text-transform:uppercase; padding:6px 6px 2px}
+.hist{display:flex; flex-direction:column; gap:1px; overflow-y:auto; flex:1; min-height:0}
+.hist a{
+  display:block; padding:9px 12px; border-radius:9px; cursor:pointer;
+  color:var(--dim); font-size:13px; text-decoration:none;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.hist a:hover{background:var(--acc-soft); color:var(--text)}
+.hist a.on{background:var(--acc-soft); color:var(--text); box-shadow:inset 2px 0 0 var(--acc)}
+.rodape{display:flex; flex-direction:column; gap:3px; border-top:1px solid var(--line); padding-top:10px}
+.item{display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:9px;
+  color:var(--dim); font-size:13px; cursor:pointer; background:none; border:0; width:100%; text-align:left; font-family:var(--d-ui)}
+.item:hover{background:var(--acc-soft); color:var(--text)}
+.chip-online{display:flex; align-items:center; gap:8px; padding:8px 12px; font-size:12px; color:var(--dim)}
+.chip-online b{color:var(--dim); font-weight:500; font-family:var(--d-mono); font-size:11.5px}
+.ponto{width:7px; height:7px; flex:0 0 7px; border-radius:50%; background:var(--ok); box-shadow:0 0 10px var(--ok)}
+
+/* ---- área da conversa ---- */
+.chat{flex:1; min-width:0; display:flex; flex-direction:column; position:relative}
+.topbar{
+  display:flex; align-items:center; gap:10px;
+  padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(14px,env(safe-area-inset-left,0px));
+  border-bottom:1px solid var(--line);
+}
+/* botão que reabre a sidebar quando recolhida (desktop) e abre no celular */
+.abre-lateral{display:none; background:none; border:0; color:var(--dim); cursor:pointer; padding:6px; border-radius:9px}
+.abre-lateral:hover{background:var(--acc-soft); color:var(--text)}
+.app.recolhida .abre-lateral{display:grid; place-items:center}
+.seletor{position:relative}
+.seletor>button{
+  display:flex; align-items:center; gap:9px; cursor:pointer;
+  background:var(--panel); border:1px solid var(--line-2); color:var(--text);
+  padding:8px 13px; border-radius:11px; font:500 13px var(--d-ui);
+}
+.seletor>button:hover{border-color:var(--acc); background:var(--acc-soft)}
+.seletor .cereb{width:7px; height:7px; border-radius:50%; background:var(--acc); box-shadow:0 0 9px var(--acc)}
+.espaco{flex:1}
+/* Sistema: agora só um ícone discreto */
+.btn-sis{width:34px; height:34px; display:grid; place-items:center; border-radius:10px;
+  background:none; border:1px solid transparent; color:var(--faint); cursor:pointer; transition:all .15s}
+.btn-sis:hover{color:var(--text); background:var(--acc-soft); border-color:var(--line)}
+.btn-sis.ativo{color:var(--acc-2); background:var(--acc-soft); border-color:var(--line-2)}
+
+.menu{
+  position:absolute; z-index:40; min-width:234px;
+  background:#120c28; border:1px solid var(--line-2); border-radius:13px;
+  box-shadow:var(--sombra); padding:6px; display:none;
+}
+.menu.abrir{display:block}
+.menu button{
+  display:flex; flex-direction:column; gap:2px; width:100%; text-align:left;
+  background:none; border:0; color:var(--text); cursor:pointer;
+  padding:9px 11px; border-radius:9px; font:500 13px var(--d-ui);
+}
+.menu button small{color:var(--faint); font:400 11px var(--d-ui)}
+.menu button:hover{background:var(--acc-soft)}
+.menu button.sel{background:var(--acc-soft); box-shadow:inset 2px 0 0 var(--acc)}
+
+/* ---- boas-vindas ---- */
+.corpo{flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; text-align:center;
+  padding:24px max(16px,env(safe-area-inset-left,0px)) 10px;}
+.orbe{width:min(230px,52vw); aspect-ratio:1; position:relative; margin-bottom:6px}
+.orbe canvas{width:100%; height:100%; display:block}
+.orbe .halo{position:absolute; inset:14%; border-radius:50%;
+  background:radial-gradient(circle, rgba(166,107,255,.28), transparent 68%);
+  filter:blur(16px); z-index:-1; animation:respiraHalo 6.5s ease-in-out infinite}
+@keyframes respiraHalo{0%,100%{opacity:.6; transform:scale(.96)}50%{opacity:1; transform:scale(1.06)}}
+.saud{font:600 clamp(22px,4.6vw,30px)/1.15 var(--d-display); letter-spacing:.04em;
+  text-wrap:balance; margin:14px 0 6px}
+.saud .g{background:linear-gradient(92deg,var(--acc-2),var(--pink));
+  -webkit-background-clip:text; background-clip:text; color:transparent}
+.sub{color:var(--dim); font-size:14px; max-width:46ch; line-height:1.5; margin:0 auto}
+.cards{display:grid; grid-template-columns:repeat(3,1fr); gap:12px;
+  width:100%; max-width:640px; margin-top:26px}
+.card{
+  text-align:left; cursor:pointer; padding:14px; border-radius:13px;
+  background:var(--panel-2); border:1px solid var(--line);
+  box-shadow:inset 0 1px 0 var(--realce); transition:transform .14s, border-color .14s;
+}
+.card:hover{transform:translateY(-3px); border-color:var(--line-2)}
+.card .ic{width:30px; height:30px; border-radius:9px; display:grid; place-items:center;
+  background:var(--acc-soft); color:var(--acc-2); margin-bottom:10px}
+.card b{display:block; font:600 13px var(--d-ui); margin-bottom:3px}
+.card span{color:var(--faint); font-size:12px; line-height:1.4}
+
+/* ---- barra de escrita ---- */
+.composer{padding:12px max(16px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.caixa{
+  max-width:780px; margin:0 auto; background:var(--panel);
+  border:1px solid var(--line-2); border-radius:18px; padding:8px 8px 8px 16px;
+  box-shadow:var(--sombra), inset 0 1px 0 var(--realce);
+}
+.caixa:focus-within{border-color:var(--acc)}
+.linha-txt{display:flex; align-items:center; gap:10px}
+.prompt{flex:1; min-width:0; background:none; border:0; outline:0; color:var(--text);
+  font:400 15px var(--d-ui); padding:8px 0}
+.prompt::placeholder{color:var(--faint)}
+.mic,.enviar{width:40px; height:40px; flex:0 0 40px; border-radius:50%; cursor:pointer;
+  display:grid; place-items:center; border:0}
+.mic{background:var(--acc-soft); color:var(--acc-2); border:1px solid var(--line-2)}
+.mic:hover{border-color:var(--acc)}
+.enviar{background:linear-gradient(180deg,var(--acc-2),var(--acc)); color:#140c26;
+  box-shadow:0 8px 20px -10px rgba(166,107,255,.8)}
+.ferramentas{display:flex; align-items:center; gap:7px; padding:4px 2px 2px; flex-wrap:wrap}
+.pill{display:flex; align-items:center; gap:7px; cursor:pointer;
+  background:none; border:1px solid var(--line); color:var(--dim);
+  padding:6px 11px; border-radius:10px; font:500 12px var(--d-ui)}
+.pill:hover{border-color:var(--line-2); color:var(--text); background:var(--acc-soft)}
+.pill b{color:var(--text); font-weight:600}
+.dica{max-width:780px; margin:8px auto 0; text-align:center; color:var(--faint); font-size:11px}
+
+/* ---- esforço: botão-ícone único + pista vertical animada ---- */
+.effort-wrap{position:relative; display:inline-flex}
+.btn-esf{display:flex; align-items:center; gap:6px; cursor:pointer;
+  background:none; border:1px solid var(--line); color:var(--dim);
+  padding:6px 10px; border-radius:10px; font:500 12px var(--d-ui)}
+.btn-esf:hover{border-color:var(--line-2); color:var(--text); background:var(--acc-soft)}
+/* ícone de 3 barrinhas que acendem conforme o nível */
+.esf-ic{display:inline-flex; align-items:flex-end; gap:2px; height:13px}
+.esf-ic i{width:3px; border-radius:1px; background:var(--faint); transition:background .2s,height .2s}
+.esf-ic i:nth-child(1){height:5px} .esf-ic i:nth-child(2){height:9px} .esf-ic i:nth-child(3){height:13px}
+.btn-esf[data-nivel="rapido"] .esf-ic i:nth-child(1){background:var(--blue)}
+.btn-esf[data-nivel="normal"] .esf-ic i:nth-child(1),
+.btn-esf[data-nivel="normal"] .esf-ic i:nth-child(2){background:var(--acc-2)}
+.btn-esf[data-nivel="alto"] .esf-ic i{background:var(--pink)}
+.effort-pop{position:absolute; bottom:calc(100% + 11px); left:-4px; z-index:60;
+  background:linear-gradient(177deg,#160f30,#0c0820); border:1px solid var(--line-2); border-radius:14px;
+  padding:14px 14px 12px; width:150px; box-shadow:var(--sombra),inset 0 1px 0 var(--realce)}
+.effort-pop[hidden]{display:none}
+.ep-titulo{font:500 9px var(--d-display); letter-spacing:.2em; color:var(--faint); text-align:center}
+.ep-nome{font:700 12px var(--d-display); letter-spacing:.18em; text-align:center; margin:5px 0 11px; transition:color .25s; color:var(--acc-2)}
+.effort-pop[data-nivel="rapido"] .ep-nome{color:var(--blue)}
+.effort-pop[data-nivel="normal"] .ep-nome{color:var(--acc-2)}
+.effort-pop[data-nivel="alto"]   .ep-nome{color:var(--pink)}
+/* pista VERTICAL: cheia embaixo (rápido) → topo (alto) */
+.ef-area{display:flex; gap:10px; justify-content:center}
+.ef-track{position:relative; width:40px; height:150px; border:1px solid var(--line-2);
+  border-radius:20px; overflow:hidden; background:#06050e; cursor:pointer; touch-action:none; user-select:none}
+.ef-fill{position:absolute; left:0; bottom:0; width:100%; height:50%; overflow:hidden;
+  border-radius:2px 2px 20px 20px; transition:height .16s}
+.ef-fill canvas{position:absolute; left:0; bottom:0; width:100%; display:block}
+.ef-ball{position:absolute; left:50%; top:50%; width:24px; height:24px; border-radius:50%; transform:translate(-50%,-50%);
+  background:#fff; box-shadow:0 0 10px rgba(255,255,255,.7),0 2px 6px rgba(0,0,0,.5); transition:top .16s; pointer-events:none}
+.ep-legenda{display:flex; flex-direction:column; justify-content:space-between; height:150px;
+  font:500 8px var(--d-display); letter-spacing:.04em; color:var(--faint); text-align:left}
+.ep-dica{margin-top:10px; font-size:10px; color:var(--faint); text-align:center; line-height:1.4}
+
+/* ---- painel SISTEMA ---- */
+.sistema{
+  width:302px; flex:0 0 302px; min-width:0;
+  border-left:1px solid var(--line); background:linear-gradient(180deg,rgba(16,11,34,.72),rgba(8,6,20,.72));
+  padding:18px max(16px,env(safe-area-inset-right,0px)) 18px 16px; overflow-y:auto;
+  display:flex; flex-direction:column; gap:20px;
+}
+.sistema[hidden]{display:none}
+.bloco-tit{font:500 10px var(--d-mono); letter-spacing:.2em; color:var(--faint);
+  text-transform:uppercase; margin-bottom:12px; display:flex; justify-content:space-between}
+.stat{margin-bottom:13px}
+.stat:last-child{margin-bottom:0}
+.stat .top{display:flex; justify-content:space-between; font:500 12px var(--d-ui); margin-bottom:6px}
+.stat .top b{font:600 12px var(--d-mono); color:var(--text)}
+.barra{height:6px; border-radius:4px; background:rgba(150,118,240,.12); overflow:hidden}
+.barra i{display:block; height:100%; border-radius:4px;
+  background:linear-gradient(90deg,var(--acc),var(--acc-2))}
+.linhainfo{display:flex; justify-content:space-between; gap:10px; font-size:12px;
+  color:var(--dim); margin-bottom:8px}
+.linhainfo b{color:var(--text); font-weight:500; text-align:right; font-family:var(--d-mono); font-size:11.5px}
+
+/* ---- Configurações (modal) ---- */
+.modal{position:fixed; inset:0; z-index:60; display:none; align-items:center; justify-content:center;
+  padding:max(18px,env(safe-area-inset-top,0px)) 16px calc(18px + env(safe-area-inset-bottom,0px));
+  background:rgba(4,3,12,.66); backdrop-filter:blur(3px)}
+.modal.abrir{display:flex}
+.cfg{width:min(560px,100%); max-height:100%; overflow-y:auto; background:linear-gradient(180deg,#140d2e,#0b0820);
+  border:1px solid var(--line-2); border-radius:18px; box-shadow:var(--sombra); padding:0}
+.cfg-cab{position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between;
+  padding:17px 18px; border-bottom:1px solid var(--line); background:linear-gradient(180deg,#140d2e,rgba(20,13,46,.85))}
+.cfg-cab b{font:600 14px var(--d-display); letter-spacing:.08em}
+.cfg-corpo{padding:6px 18px 20px}
+.cfg-sec{font:500 10px var(--d-mono); letter-spacing:.2em; color:var(--acc-2); text-transform:uppercase; margin:20px 0 4px}
+.cfg-lin{display:flex; align-items:center; gap:14px; padding:12px 0; border-bottom:1px solid var(--line)}
+.cfg-lin:last-child{border-bottom:0}
+.cfg-lin .txt{flex:1; min-width:0}
+.cfg-lin .txt b{display:block; font:500 13.5px var(--d-ui); color:var(--text)}
+.cfg-lin .txt span{display:block; font-size:11.5px; color:var(--faint); margin-top:2px; line-height:1.4}
+.cfg-sel{background:#0c0820; border:1px solid var(--line-2); color:var(--text); font:500 12.5px var(--d-ui);
+  padding:8px 11px; border-radius:9px; cursor:pointer; max-width:46%}
+/* interruptor */
+.sw{position:relative; width:42px; height:24px; flex:0 0 42px; border-radius:13px; cursor:pointer;
+  background:rgba(150,118,240,.2); border:1px solid var(--line-2); transition:background .18s}
+.sw::after{content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%;
+  background:#cfc5f0; transition:transform .18s,background .18s}
+.sw.on{background:linear-gradient(90deg,var(--acc),var(--acc-2)); border-color:transparent}
+.sw.on::after{transform:translateX(18px); background:#fff}
+
+/* ---- véu para mobile ---- */
+.veu{position:fixed; inset:0; background:rgba(4,3,12,.6); z-index:30; display:none; backdrop-filter:blur(2px)}
+.veu.abrir{display:block}
+
+/* ---- responsivo (celular) ---- */
+@media (max-width:900px){
+  .sistema{position:fixed; top:0; right:0; height:100%; z-index:35; transform:translateX(100%); transition:transform .28s}
+  .sistema.abrir{transform:none}
+  .sistema[hidden]{display:flex}
+}
+@media (max-width:760px){
+  .cards{grid-template-columns:1fr; max-width:420px}
+  .sidebar{position:fixed; top:0; left:0; height:100%; z-index:40; transform:translateX(-100%); margin-left:0}
+  .app.recolhida .sidebar{margin-left:0}
+  .sidebar.abrir{transform:none}
+  .abre-lateral{display:grid; place-items:center}
+  .app.recolhida .abre-lateral{display:grid}
+  .recolher{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important} .halo{animation:none!important}}
+</style>
+
+<div class="app" id="app">
+  <!-- BARRA LATERAL -->
+  <aside class="sidebar" id="sidebar">
+    <div class="cabeca">
+      <div class="marca">
+        <svg class="glifo" viewBox="0 0 40 40" fill="none" stroke="url(#g)" stroke-width="1.6">
+          <defs><linearGradient id="g" x1="0" y1="0" x2="40" y2="40">
+            <stop offset="0" stop-color="#c89bff"/><stop offset=".5" stop-color="#ff6bd6"/><stop offset="1" stop-color="#6bb6ff"/>
+          </linearGradient></defs>
+          <circle cx="20" cy="20" r="13"/><ellipse cx="20" cy="20" rx="13" ry="5"/>
+          <ellipse cx="20" cy="20" rx="5" ry="13"/><circle cx="20" cy="20" r="2.4" fill="#c89bff" stroke="none"/>
+        </svg>
+        <b>N.E.B.E.L.L.</b>
+      </div>
+      <button class="icone-btn recolher" id="recolher" title="Esconder a barra lateral" aria-label="Esconder a barra lateral">
+        <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+    </div>
+    <button class="novo">＋ &nbsp;Nova conversa</button>
+    <div class="sec">Histórico</div>
+    <nav class="hist">
+      <a class="on">Sistema CRUD em Java</a>
+      <a>Como está minha máquina</a>
+      <a>Cotação do dólar hoje</a>
+      <a>Clima em Saubara</a>
+      <a>Esvaziar a lixeira</a>
+      <a>Hello World em Python</a>
+      <a>Abrir o Brave</a>
+    </nav>
+    <div class="rodape">
+      <button class="item" id="abreCfg">⚙&nbsp; Configurações</button>
+      <div class="chip-online"><span class="ponto"></span> Online · <b id="nomeMaquina">—</b></div>
+    </div>
+  </aside>
+
+  <!-- CONVERSA -->
+  <main class="chat">
+    <header class="topbar">
+      <button class="abre-lateral" id="abreLateral" aria-label="Mostrar a barra lateral">
+        <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <div class="seletor">
+        <button id="btnModelo"><span class="cereb"></span> Cérebro: <b style="font-weight:600">Geral</b> ▾</button>
+        <div class="menu" id="menuModelo">
+          <button class="sel"><span>Geral</span><small>Conversa, pesquisa, computador — o qwen3.5</small></button>
+          <button><span>Programação</span><small>Código — o qwen2.5-coder</small></button>
+          <button><span>Imagem</span><small>Geração de imagens — o modelo de visão</small></button>
+          <button><span>Automático (avisa)</span><small>Troca sozinho, perguntando antes</small></button>
+        </div>
+      </div>
+      <div class="espaco"></div>
+      <button class="btn-sis" id="btnSistema" title="Painel do sistema" aria-label="Painel do sistema">
+        <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+      </button>
+    </header>
+
+    <section class="corpo">
+      <div class="orbe"><span class="halo"></span><canvas id="nucleo"></canvas></div>
+      <h1 class="saud">Sistemas online, <span class="g">senhor</span>.</h1>
+      <p class="sub">Peça para escrever, programar, pesquisar na web ou controlar o computador. É só falar ou escrever.</p>
+      <div class="cards">
+        <button class="card" data-p="Faça um sistema CRUD em Java">
+          <span class="ic">&lt;/&gt;</span><b>Programar</b><span>“Faça um sistema CRUD em Java”</span>
+        </button>
+        <button class="card" data-p="Como está meu computador agora?">
+          <span class="ic">▤</span><b>Ver a máquina</b><span>“Como está meu computador agora?”</span>
+        </button>
+        <button class="card" data-p="Como está a cotação do dólar hoje?">
+          <span class="ic">◷</span><b>Pesquisar</b><span>“Como está a cotação do dólar hoje?”</span>
+        </button>
+      </div>
+    </section>
+
+    <footer class="composer">
+      <div class="caixa">
+        <div class="linha-txt">
+          <input class="prompt" id="prompt" placeholder="Escreva uma mensagem, senhor…">
+          <button class="mic" id="mic" aria-label="Falar">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z"/><path d="M19 11a1 1 0 0 0-2 0 5 5 0 0 1-10 0 1 1 0 0 0-2 0 7 7 0 0 0 6 6.92V21a1 1 0 0 0 2 0v-3.08A7 7 0 0 0 19 11Z"/></svg>
+          </button>
+          <button class="enviar" aria-label="Enviar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 11l18-8-8 18-2-7-8-3Z"/></svg>
+          </button>
+        </div>
+        <div class="ferramentas">
+          <button class="pill">📎 Anexar</button>
+          <div class="effort-wrap">
+            <button class="btn-esf" id="btnEsforco" data-nivel="normal" title="Esforço da resposta">
+              <span class="esf-ic"><i></i><i></i><i></i></span> Esforço
+            </button>
+            <div class="effort-pop" id="effortPop" data-nivel="normal" hidden>
+              <div class="ep-titulo">ESFORÇO</div>
+              <div class="ep-nome" id="epNome">NORMAL</div>
+              <div class="ef-area">
+                <div class="ef-track" id="efTrack">
+                  <div class="ef-fill" id="efFill"><canvas id="efCanvas"></canvas></div>
+                  <div class="ef-ball" id="efBall"></div>
+                </div>
+                <div class="ep-legenda"><span>ALTA</span><span>MÉDIA</span><span>RÁPIDA</span></div>
+              </div>
+              <div class="ep-dica">Arraste a bolinha.<br>Mais alto = pensa mais antes.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="dica">O microfone escuta até você clicar de novo. A fala ignora os blocos de código.</p>
+    </footer>
+  </main>
+
+  <!-- PAINEL SISTEMA -->
+  <aside class="sistema" id="painelSis" hidden>
+    <div>
+      <div class="bloco-tit">Telemetria</div>
+      <div class="stat"><div class="top">Processador <b>28%</b></div><div class="barra"><i style="width:28%"></i></div></div>
+      <div class="stat"><div class="top">Memória <b>79%</b></div><div class="barra"><i style="width:79%"></i></div></div>
+      <div class="stat"><div class="top">Placa de vídeo <b>19%</b></div><div class="barra"><i style="width:19%"></i></div></div>
+      <div class="stat"><div class="top">Rede <b>34 ms</b></div><div class="barra"><i style="width:22%"></i></div></div>
+    </div>
+    <div>
+      <div class="bloco-tit">Sessão</div>
+      <div class="linhainfo"><span>Máquina</span><b id="maqSessao">—</b></div>
+      <div class="linhainfo"><span>Modelo</span><b>qwen3.5:4b</b></div>
+      <div class="linhainfo"><span>Voz</span><b>Francisca · online</b></div>
+      <div class="linhainfo"><span>Reconhecimento</span><b>Whisper · small</b></div>
+      <div class="linhainfo"><span>Esforço</span><b id="esfSessao">Normal</b></div>
+      <div class="linhainfo"><span>Local</span><b>Saubara, BA</b></div>
+    </div>
+    <div>
+      <div class="bloco-tit">Vídeo</div>
+      <div class="linhainfo"><span>RTX 3050</span><b>5098 / 6144 MB</b></div>
+      <div class="linhainfo"><span>Temperatura</span><b>63 °C</b></div>
+      <div class="linhainfo"><span>Bateria</span><b>80% · tomada</b></div>
+    </div>
+  </aside>
+
+  <!-- CONFIGURAÇÕES -->
+  <div class="modal" id="modalCfg">
+    <div class="cfg">
+      <div class="cfg-cab">
+        <b>Configurações</b>
+        <button class="icone-btn" id="fechaCfg" aria-label="Fechar">
+          <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="cfg-corpo">
+        <div class="cfg-sec">Voz</div>
+        <div class="cfg-lin"><div class="txt"><b>Voz da NEBELL</b><span>Qual voz ela usa para falar</span></div>
+          <select class="cfg-sel"><option>Francisca (online)</option><option>Antônio (online)</option><option>Kokoro (offline)</option></select></div>
+        <div class="cfg-lin"><div class="txt"><b>Falar as respostas</b><span>Ler em voz alta o que ela responde</span></div><div class="sw on" data-sw></div></div>
+        <div class="cfg-lin"><div class="txt"><b>Ler blocos de código</b><span>Se desligado, mostra o balão e não lê o código</span></div><div class="sw" data-sw></div></div>
+
+        <div class="cfg-sec">Esforço padrão</div>
+        <div class="cfg-lin"><div class="txt"><b>Nível ao abrir</b><span>Com quanto esforço ela começa cada conversa</span></div>
+          <select class="cfg-sel"><option>Rápido</option><option selected>Normal</option><option>Alto</option></select></div>
+
+        <div class="cfg-sec">Reconhecimento de voz</div>
+        <div class="cfg-lin"><div class="txt"><b>Modelo do Whisper</b><span>Maior = entende melhor, mas usa mais memória</span></div>
+          <select class="cfg-sel"><option>tiny</option><option>base</option><option selected>small</option><option>medium</option></select></div>
+        <div class="cfg-lin"><div class="txt"><b>Microfone</b><span>Qual entrada de áudio ela escuta</span></div>
+          <select class="cfg-sel"><option>Padrão do sistema</option><option>Microfone interno</option><option>Fone Bluetooth</option></select></div>
+
+        <div class="cfg-sec">Modelos por tarefa</div>
+        <div class="cfg-lin"><div class="txt"><b>Geral</b><span>Conversa, pesquisa, controlar o PC</span></div>
+          <select class="cfg-sel"><option>qwen3.5:4b</option><option>qwen2.5:3b</option></select></div>
+        <div class="cfg-lin"><div class="txt"><b>Programação</b><span>Escrever e explicar código</span></div>
+          <select class="cfg-sel"><option>qwen2.5-coder:3b</option><option>qwen2.5-coder:1.5b</option></select></div>
+        <div class="cfg-lin"><div class="txt"><b>Troca de modelo</b><span>O que fazer quando a tarefa pede outro modelo</span></div>
+          <select class="cfg-sel"><option selected>Avisa e espera</option><option>Automático</option><option>Nunca trocar</option></select></div>
+
+        <div class="cfg-sec">Aparência</div>
+        <div class="cfg-lin"><div class="txt"><b>Núcleo de partículas</b><span>A nuvem animada no centro</span></div><div class="sw on" data-sw></div></div>
+        <div class="cfg-lin"><div class="txt"><b>Respiração do núcleo</b><span>O leve pulsar que mostra que ela está viva</span></div><div class="sw on" data-sw></div></div>
+        <div class="cfg-lin"><div class="txt"><b>Densidade das partículas</b><span>Menos = mais leve para a máquina</span></div>
+          <select class="cfg-sel"><option>Leve</option><option selected>Média</option><option>Cheia</option></select></div>
+
+        <div class="cfg-sec">Inicialização</div>
+        <div class="cfg-lin"><div class="txt"><b>Abrir junto com o Windows</b><span>A NEBELL inicia sozinha ao ligar</span></div><div class="sw" data-sw></div></div>
+        <div class="cfg-lin"><div class="txt"><b>Começar minimizada</b><span>Inicia na bandeja, sem abrir a janela</span></div><div class="sw" data-sw></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="veu" id="veu"></div>
+</div>
+
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700&family=Inter:wght@400;500;600&family=Share+Tech+Mono&display=swap">
+
+<script>
+/* ---------- nome da máquina (o engine injeta window.NEBELL_MAQUINA) ----------
+   No app real, o Python passa o hostname real de cada PC. Aqui no protótipo
+   usamos o que vier; se nada vier, cai num padrão só para a demonstração. */
+(function(){
+  const nome = (window.NEBELL_MAQUINA || 'nitro-v15');
+  const a=document.getElementById('nomeMaquina'); if(a) a.textContent=nome;
+  const b=document.getElementById('maqSessao');  if(b) b.textContent=nome;
+})();
+
+/* ---------- núcleo de partículas (giroscópio) + respiração ----------
+   Três anéis densos (XY, XZ, YZ) com render aditivo ('lighter'), na paleta
+   nova. A respiração é uma onda lenta de escala + brilho, somada ao giro. */
+(function(){
+  const cv = document.getElementById('nucleo');
+  const ctx = cv.getContext('2d');
+  let W=0, H=0, DPR=Math.min(devicePixelRatio||1, 2);
+  function size(){
+    const r = cv.getBoundingClientRect();
+    W = cv.width = Math.round(r.width*DPR);
+    H = cv.height = Math.round(r.height*DPR);
+  }
+  size(); addEventListener('resize', size);
+
+  const TAU=6.28318, tremor=a=>(Math.random()*2-1)*a;
+  const pts=[]; const POR_ANEL=1700;
+  for(let eixo=0; eixo<3; eixo++){
+    for(let i=0;i<POR_ANEL;i++){
+      const a=Math.random()*TAU, r=0.82+tremor(0.05);
+      const x=Math.cos(a)*r, y=Math.sin(a)*r, e=tremor(0.05);
+      if(eixo===0) pts.push({x, y, z:e});
+      else if(eixo===1) pts.push({x, y:e, z:y});
+      else pts.push({x:e, y:x, z:y});
+    }
+  }
+  for(let i=0;i<700;i++){
+    const u=Math.random(), v=Math.random(), rr=Math.cbrt(Math.random())*0.8;
+    const th=Math.acos(2*u-1), ph=TAU*v;
+    pts.push({x:Math.sin(th)*Math.cos(ph)*rr, y:Math.sin(th)*Math.sin(ph)*rr, z:Math.cos(th)*rr, po:1});
+  }
+
+  const mez=(a,b,t)=>a+(b-a)*t;
+  const A=[0x6b,0xb6,0xff], B=[0xc8,0x9b,0xff], C=[0xff,0x6b,0xd6]; // azul→violeta→rosa
+  function cor(t){
+    let r,g,b;
+    if(t<.5){const k=t*2; r=mez(A[0],B[0],k); g=mez(A[1],B[1],k); b=mez(A[2],B[2],k);}
+    else{const k=(t-.5)*2; r=mez(B[0],C[0],k); g=mez(B[1],C[1],k); b=mez(B[2],C[2],k);}
+    return [r|0,g|0,b|0];
+  }
+
+  let t=0;
+  const reduz = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  function frame(){
+    t += reduz?0:0.0042;
+    ctx.clearRect(0,0,W,H);
+    ctx.globalCompositeOperation='lighter';
+    const cx=W/2, cy=H/2, R=Math.min(W,H)*0.40;
+    const ry=t, rx=Math.sin(t*0.5)*0.3+0.2;
+    const cyr=Math.cos(ry), syr=Math.sin(ry), cxr=Math.cos(rx), sxr=Math.sin(rx);
+    // RESPIRAÇÃO: inspira e expira devagar (~6 s), mexendo escala e brilho
+    const resp = reduz?0:Math.sin(t*0.62);        // -1 … 1
+    const pulse = 1 + resp*0.055 + Math.sin(t*1.5)*0.018;
+    const brilho = 0.82 + (resp*0.5+0.5)*0.4;      // 0.82 … 1.22
+    for(const p of pts){
+      let x=p.x*cyr - p.z*syr, z=p.x*syr + p.z*cyr, y=p.y;
+      let y2=y*cxr - z*sxr, z2=y*sxr + z*cxr;
+      const per = 1/(1.95 - z2*0.9);
+      const sxp = cx + x*R*per*pulse, syp = cy + y2*R*per*pulse;
+      const depth=(z2+1)/2;
+      const [r,g,b]=cor((x+1)/2*0.5 + depth*0.5);
+      const al=(p.po?0.05:0.11)*(0.35+depth*0.9)*brilho;
+      const rad=(p.po?0.9:1.25)*per*DPR*(0.65+depth*0.7);
+      ctx.beginPath();
+      ctx.fillStyle=`rgba(${r},${g},${b},${al.toFixed(3)})`;
+      ctx.arc(sxp, syp, rad, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation='source-over';
+    requestAnimationFrame(frame);
+  }
+  frame();
+})();
+
+/* ---------- interações ---------- */
+const $ = s=>document.querySelector(s);
+function alterna(menu){
+  document.querySelectorAll('.menu').forEach(m=>{ if(m!==menu) m.classList.remove('abrir'); });
+  menu.classList.toggle('abrir');
+}
+$('#btnModelo').onclick = e=>{ e.stopPropagation(); alterna($('#menuModelo')); };
+document.addEventListener('click', ()=>document.querySelectorAll('.menu').forEach(m=>m.classList.remove('abrir')));
+
+// menu de modelo: escolhe e atualiza o rótulo
+(function(){
+  const menu=$('#menuModelo');
+  menu.querySelectorAll('button').forEach(b=>{
+    b.onclick=ev=>{ev.stopPropagation();
+      menu.querySelectorAll('button').forEach(x=>x.classList.remove('sel')); b.classList.add('sel');
+      $('#btnModelo').querySelector('b').textContent=b.querySelector('span').textContent.replace(' (avisa)','');
+      menu.classList.remove('abrir');};
+  });
+})();
+
+// cards preenchem o campo
+document.querySelectorAll('.card').forEach(c=>{
+  c.onclick = ()=>{ $('#prompt').value = c.dataset.p; $('#prompt').focus(); };
+});
+
+// microfone: alterna "ouvindo"
+let ouvindo=false;
+$('#mic').onclick = ()=>{
+  ouvindo=!ouvindo;
+  $('#mic').style.background = ouvindo? 'var(--acc)' : 'var(--acc-soft)';
+  $('#mic').style.color = ouvindo? '#140c26' : 'var(--acc-2)';
+};
+
+/* ---------- esforço: pista vertical animada (como o HUD original) ---------- */
+const NIVEIS=['rapido','normal','alto'];
+const NOMES={rapido:'RÁPIDO',normal:'NORMAL',alto:'ALTO'};
+const PONTO={rapido:0,normal:0.5,alto:1};          // fração: 0 embaixo … 1 no topo
+const EF_R=12;                                     // raio da bolinha
+let nivel='normal', arrastando=false;
+const efTrack=$('#efTrack'), efFill=$('#efFill'), efBall=$('#efBall'),
+      efCv=$('#efCanvas'), efCtx=efCv.getContext('2d'), efPop=$('#effortPop'),
+      btnEsf=$('#btnEsforco'), epNome=$('#epNome');
+let efW=1, efH=1, efRaf=0, bolhas=[], estrelas=[], meteoros=[];
+
+function pinta(){
+  btnEsf.dataset.nivel=nivel; efPop.dataset.nivel=nivel;
+  epNome.textContent=NOMES[nivel];
+  const s=$('#esfSessao'); if(s) s.textContent=nivel.charAt(0).toUpperCase()+nivel.slice(1);
+  if(!arrastando) pos(PONTO[nivel]);
+}
+// posiciona a bolinha e o preenchimento (vertical: frac 1 = topo)
+function pos(frac){
+  const h=efTrack.clientHeight; if(!h) return;
+  const cy=h-EF_R-frac*(h-2*EF_R);    // y em pixels de cima pra baixo
+  efBall.style.top=cy+'px';
+  efFill.style.height=Math.min(h, h-(cy-EF_R))+'px';
+}
+function medir(){
+  const r=efTrack.getBoundingClientRect();
+  efW=efCv.width=Math.max(1,Math.round(r.width));
+  efH=efCv.height=Math.max(1,Math.round(r.height));
+  efCv.style.width=efW+'px'; efCv.style.height=efH+'px';
+  estrelas=Array.from({length:30},()=>({x:Math.random()*efW,y:Math.random()*efH,r:Math.random()*1.1+0.3,f:Math.random()*6.28}));
+}
+// as três cenas (iguais em espírito às do HUD)
+function cena(ts){
+  efCtx.clearRect(0,0,efW,efH);
+  if(nivel==='rapido'){                    // azul-violeta calmo, com brilho passando
+    const g=efCtx.createLinearGradient(0,0,0,efH); g.addColorStop(0,'#4f6fd8'); g.addColorStop(1,'#1d2a66');
+    efCtx.fillStyle=g; efCtx.fillRect(0,0,efW,efH);
+    const y=((ts/1500)%1)*efH; const gg=efCtx.createLinearGradient(0,y-40,0,y+40);
+    gg.addColorStop(0,'rgba(255,255,255,0)'); gg.addColorStop(.5,'rgba(255,255,255,.16)'); gg.addColorStop(1,'rgba(255,255,255,0)');
+    efCtx.fillStyle=gg; efCtx.fillRect(0,0,efW,efH);
+  }else if(nivel==='normal'){              // violeta borbulhando (a cor da marca)
+    const g=efCtx.createLinearGradient(0,0,0,efH); g.addColorStop(0,'#8b5cf0'); g.addColorStop(1,'#4a2596');
+    efCtx.fillStyle=g; efCtx.fillRect(0,0,efW,efH);
+    if(Math.random()<0.32) bolhas.push({x:Math.random()*efW,y:efH+4,r:Math.random()*3+1.5,v:Math.random()*0.6+0.4,w:Math.random()*6.28});
+    bolhas=bolhas.filter(b=>b.y>-6);
+    for(const b of bolhas){b.y-=b.v;b.x+=Math.sin(b.w+ts/300)*0.3;
+      efCtx.beginPath();efCtx.arc(b.x,b.y,b.r,0,6.28);efCtx.fillStyle='rgba(214,186,255,.6)';efCtx.fill();}
+  }else{                                   // céu estrelado + meteoros
+    efCtx.fillStyle='#0a0a1e'; efCtx.fillRect(0,0,efW,efH);
+    for(const s of estrelas){const a=0.35+0.55*Math.abs(Math.sin(s.f+ts/380));
+      efCtx.beginPath();efCtx.arc(s.x,s.y,s.r,0,6.28);efCtx.fillStyle='rgba(200,210,255,'+a+')';efCtx.fill();}
+    if(Math.random()<0.55) meteoros.push({x:Math.random()*efW*1.2-efW*0.1,y:-5,len:Math.random()*10+8,v:Math.random()*3+3});
+    meteoros=meteoros.filter(m=>m.y<efH+10);
+    for(const m of meteoros){m.x+=m.v;m.y+=m.v*1.1;
+      efCtx.strokeStyle='rgba(185,205,255,.9)';efCtx.lineWidth=1.3;
+      efCtx.beginPath();efCtx.moveTo(m.x,m.y);efCtx.lineTo(m.x-m.len,m.y-m.len*1.1);efCtx.stroke();}
+  }
+}
+function laco(ts){cena(ts||0); efRaf=requestAnimationFrame(laco);}
+function ligaAnim(on){if(on){if(!efRaf){medir();efRaf=requestAnimationFrame(laco);}} else if(efRaf){cancelAnimationFrame(efRaf);efRaf=0;}}
+function frac(e){const r=efTrack.getBoundingClientRect(); return Math.max(0,Math.min(1,(r.bottom-e.clientY)/r.height));}
+function nivelDe(f){return f<0.33?'rapido':f<0.67?'normal':'alto';}
+function aplicar(f){pos(f); const n=nivelDe(f); if(n!==nivel){nivel=n; pinta();}}
+
+efTrack.addEventListener('pointerdown',e=>{arrastando=true; try{efTrack.setPointerCapture(e.pointerId);}catch(_){}
+  const f=frac(e); aplicar(f);});
+efTrack.addEventListener('pointermove',e=>{if(!arrastando)return; aplicar(frac(e));});
+efTrack.addEventListener('pointerup',()=>{arrastando=false; pos(PONTO[nivel]);});
+
+function abreEsf(abrir){efPop.hidden=!abrir; ligaAnim(abrir); if(abrir){medir(); pos(PONTO[nivel]);}}
+btnEsf.onclick=e=>{e.stopPropagation(); abreEsf(efPop.hidden);};
+document.addEventListener('click',e=>{if(!e.target.closest('.effort-wrap')) abreEsf(false);});
+window.addEventListener('resize',()=>{if(efRaf){medir(); pos(PONTO[nivel]);}});
+pinta();
+
+/* ---------- painel SISTEMA (ícone discreto) ---------- */
+const sis=$('#painelSis'), veu=$('#veu');
+$('#btnSistema').onclick = ()=>{
+  const abrir = sis.hasAttribute('hidden') || !sis.classList.contains('abrir');
+  if(innerWidth<=900){ sis.classList.toggle('abrir', abrir); veu.classList.toggle('abrir', abrir); }
+  else { sis.toggleAttribute('hidden'); }
+  $('#btnSistema').classList.toggle('ativo', innerWidth<=900 ? abrir : !sis.hasAttribute('hidden'));
+};
+
+/* ---------- recolher / mostrar a barra lateral ---------- */
+const app=$('#app'), sb=$('#sidebar');
+$('#recolher').onclick = ()=>{
+  if(innerWidth<=760){ sb.classList.remove('abrir'); veu.classList.remove('abrir'); }
+  else app.classList.add('recolhida');
+};
+$('#abreLateral').onclick = ()=>{
+  if(innerWidth<=760){ sb.classList.add('abrir'); veu.classList.add('abrir'); }
+  else app.classList.remove('recolhida');
+};
+
+/* ---------- Configurações ---------- */
+const modal=$('#modalCfg');
+$('#abreCfg').onclick = ()=>{ modal.classList.add('abrir'); if(innerWidth<=760){sb.classList.remove('abrir'); veu.classList.remove('abrir');} };
+$('#fechaCfg').onclick = ()=> modal.classList.remove('abrir');
+modal.addEventListener('click', e=>{ if(e.target===modal) modal.classList.remove('abrir'); });
+document.querySelectorAll('[data-sw]').forEach(s=> s.onclick=()=>s.classList.toggle('on'));
+
+/* ---------- véu (celular) ---------- */
+veu.onclick = ()=>{ sb.classList.remove('abrir'); sis.classList.remove('abrir'); veu.classList.remove('abrir'); };
+</script>
