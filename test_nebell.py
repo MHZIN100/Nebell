@@ -7542,6 +7542,57 @@ class TestOciosidade(NebellTest):
         self.assertTrue(J._deve_soltar_por_ociosidade(self._agora()))
 
 
+class TestInterfaceNaConfig(unittest.TestCase):
+    """A escolha de interface (classica/nova) é guardada no
+    nebell_config.json, lida no arranque e nunca derruba o NEBELL."""
+
+    def setUp(self):
+        self._orig = J.CONFIG_FILE
+        self.pasta = Path(tempfile.mkdtemp(prefix="nebell_iface_"))
+        J.CONFIG_FILE = self.pasta / "nebell_config.json"
+
+    def tearDown(self):
+        J.CONFIG_FILE = self._orig
+        shutil.rmtree(self.pasta, ignore_errors=True)
+
+    def test_padrao_sem_arquivo_e_classica(self):
+        self.assertEqual(J._ler_interface_config(), "classica")
+
+    def test_le_nova_do_arquivo(self):
+        J.CONFIG_FILE.write_text(json.dumps({"interface": "nova"}), encoding="utf-8")
+        self.assertEqual(J._ler_interface_config(), "nova")
+
+    def test_valor_estranho_cai_na_classica(self):
+        J.CONFIG_FILE.write_text(json.dumps({"interface": "xpto"}), encoding="utf-8")
+        self.assertEqual(J._ler_interface_config(), "classica")
+
+    def test_arquivo_corrompido_nao_derruba(self):
+        J.CONFIG_FILE.write_text("{ isto nao e json", encoding="utf-8")
+        self.assertEqual(J._ler_interface_config(), "classica")
+
+    def test_gravar_campo_preserva_o_resto(self):
+        J.CONFIG_FILE.write_text(json.dumps({"edge_voz": "X", "big_bang": False}),
+                                 encoding="utf-8")
+        self.assertTrue(J._gravar_config_campo("interface", "nova"))
+        dados = json.loads(J.CONFIG_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(dados["interface"], "nova")
+        self.assertEqual(dados["edge_voz"], "X")       # não apagou o resto
+        self.assertIs(dados["big_bang"], False)
+
+    def test_hud_set_interface_grava_e_avisa(self):
+        with mock.patch.object(J, "ui_message") as aviso:
+            J.hud_set_interface("nova")
+        dados = json.loads(J.CONFIG_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(dados["interface"], "nova")
+        self.assertTrue(aviso.called)
+
+    def test_hud_set_interface_valor_invalido_vira_classica(self):
+        with mock.patch.object(J, "ui_message"):
+            J.hud_set_interface("sei la")
+        dados = json.loads(J.CONFIG_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(dados["interface"], "classica")
+
+
 class TestConfigDoUsuario(unittest.TestCase):
     """O nebell_config.json (opcional) sobrepoe os ajustes de voz sem
     mexer no codigo, e nunca derruba o NEBELL quando vem torto."""

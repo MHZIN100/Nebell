@@ -10452,6 +10452,54 @@ def hud_set_modelo(valor):
     trocar_para_dominio("codigo" if v == "codigo" else "geral")
 
 
+def _gravar_config_campo(chave, valor):
+    """Grava um campo em nebell_config.json sem apagar o resto. Não
+    estoura: só avisa no console se não der para gravar."""
+    try:
+        atual = {}
+        if CONFIG_FILE.is_file():
+            try:
+                atual = json.loads(CONFIG_FILE.read_text(encoding="utf-8")) or {}
+            except Exception:
+                atual = {}
+        if not isinstance(atual, dict):
+            atual = {}
+        atual[chave] = valor
+        CONFIG_FILE.write_text(
+            json.dumps(atual, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        return True
+    except Exception as exc:
+        print(f"[Config] Não consegui salvar '{chave}': {exc}")
+        return False
+
+
+def _ler_interface_config():
+    """Lê a interface escolhida (classica/nova) do nebell_config.json.
+    Padrão: classica. A leitura é tolerante: erro → classica."""
+    try:
+        if CONFIG_FILE.is_file():
+            dados = json.loads(CONFIG_FILE.read_text(encoding="utf-8")) or {}
+            if isinstance(dados, dict) and str(dados.get("interface")) == "nova":
+                return "nova"
+    except Exception:
+        pass
+    return "classica"
+
+
+def hud_set_interface(nome):
+    """O seletor de interface (Configurações): 'classica' ou 'nova'.
+    Grava a escolha; vale quando a NEBELL for reaberta."""
+    alvo = "nova" if (nome or "").strip().lower() == "nova" else "classica"
+    _gravar_config_campo("interface", alvo)
+    rotulo = "Nova" if alvo == "nova" else "Clássica"
+    ui_message(
+        "nebell",
+        f"Interface {rotulo} escolhida, senhor. Feche e reabra a NEBELL "
+        "para ela trocar.",
+    )
+
+
 def hud_salvar(nome, texto):
     """O botão BAIXAR de um bloco de código: salva em arquivo pela
     janela, com o diálogo nativo de salvar."""
@@ -10858,7 +10906,14 @@ def run_hud_mode():
         nebell_app.definir_identidade()
 
     nebell_hud.BIG_BANG = BIG_BANG   # a página lê isto ao ser gravada
-    estado.hud = nebell_hud.HudBridge(HUD_FILE)
+    try:
+        import socket
+        nebell_hud.NOME_MAQUINA = socket.gethostname() or ""
+    except Exception:
+        nebell_hud.NOME_MAQUINA = ""
+    _interface = _ler_interface_config()
+    estado.hud = nebell_hud.HudBridge(HUD_FILE, interface=_interface)
+    estado.hud.on_set_interface = hud_set_interface
     estado.hud.on_submit = hud_submit
     estado.hud.on_files = hud_files
     estado.hud.on_set_mic = hud_set_mic

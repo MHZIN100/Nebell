@@ -449,6 +449,12 @@
 
     const N = Math.max(cfg.minimo, cfg.particulas | 0);
 
+    // Paleta por instância: a Clássica fica com a PALETA padrão; a
+    // interface Nova passa cfg.paleta (azul->violeta->rosa). Só muda a
+    // cor do volume, nada da lógica das formas.
+    const PAL = (Array.isArray(cfg.paleta) && cfg.paleta.length === 3)
+      ? cfg.paleta : PALETA;
+
     // Os alvos sao feitos SOB DEMANDA e guardados. Montar as 19
     // formas na abertura seriam 570 mil pontos de uma vez, e a
     // janela nasceria travada. Assim so paga quem aparece.
@@ -897,9 +903,9 @@
 
       buf32.fill(0xff000000);
 
-      const c0r = PALETA[0][0], c0g = PALETA[0][1], c0b = PALETA[0][2];
-      const c1r = PALETA[1][0], c1g = PALETA[1][1], c1b = PALETA[1][2];
-      const c2r = PALETA[2][0], c2g = PALETA[2][1], c2b = PALETA[2][2];
+      const c0r = PAL[0][0], c0g = PAL[0][1], c0b = PAL[0][2];
+      const c1r = PAL[1][0], c1g = PAL[1][1], c1b = PAL[1][2];
+      const c2r = PAL[2][0], c2g = PAL[2][1], c2b = PAL[2][2];
 
       for (let n = 0; n < nTocados; n++) {
         const p = tocados[n];

@@ -6,7 +6,13 @@ const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
 // A animacao de abertura (big bang) vem ligada; o Python a desliga pelo
 // data-bigbang do body (nebell_config.json: big_bang=false).
 const bigBang=document.body.dataset.bigbang!=='0';
-const nucleo=NebellFormas.criar(cv,{particulas:30000,bigBang});
+// Interface Nova usa a paleta azul->violeta->rosa no núcleo vivo; a
+// Clássica fica com a paleta padrão do formas.js. Lido do <meta>.
+const _mi=document.querySelector('meta[name="nebell-hud-interface"]');
+const _iface=(_mi&&_mi.content)||'classica';
+const _PAL_NOVA=[[107,182,255],[200,155,255],[255,107,214]];
+const nucleo=NebellFormas.criar(cv,{particulas:30000,bigBang,
+ paleta:_iface==='nova'?_PAL_NOVA:undefined});
 let demo=true;
 
 // Para o fundo da janela mudar de cor junto com o estado.
@@ -404,6 +410,11 @@ $('#mic').addEventListener('change',e=>{atualizarTituloMic();const b=bridge();if
 $('#vozSel').addEventListener('change',e=>{const v=e.target.value;if(!v)return;const b=bridge();if(b&&b.set_voz)b.set_voz(v)});
 // Trocar o MODELO (cérebro): auto / geral / código.
 $('#modelo').addEventListener('change',e=>{const b=bridge();if(b&&b.set_modelo)b.set_modelo(e.target.value)});
+// Trocar a INTERFACE (Clássica / Nova). Existe nas duas peles; reflete a
+// atual e, ao mudar, pede ao Python (que grava e pede para reabrir).
+(function(){const s=$('#selInterface');if(!s)return;
+ try{s.value=_iface;}catch(_){}
+ s.addEventListener('change',e=>{const b=bridge();if(b&&b.set_interface)b.set_interface(e.target.value);});})();
 // Clique no microfone: a ação depende do MODO atual.
 //  mic    -> começa a escutar (e fica ouvindo até você mandar).
 //  enviar -> para de ouvir e manda o que captou.
@@ -477,6 +488,15 @@ function abrirEsforco(abrir){const pop=$('#effort-pop');if(pop)pop.hidden=!abrir
 // fica colada na esquerda e no 1 colada na direita (sem vazar), e o
 // preenchimento vai até a borda direita dela — no Alta a barra enche 100%.
 function efPos(frac){if(!efTrack)return;
+ // Horizontal (Clássica): 0=esquerda, 1=direita. Vertical (interface
+ // Nova, data-orient="vertical"): 0=embaixo, 1=em cima.
+ if(efTrack.dataset.orient==='vertical'){
+  const h=efTrack.clientHeight; if(!h)return;
+  const cy=h-EF_R-frac*(h-2*EF_R);
+  if(efBall)efBall.style.top=cy+'px';
+  if(efFill)efFill.style.height=Math.min(h,h-(cy-EF_R))+'px';
+  return;
+ }
  const w=efTrack.clientWidth; if(!w)return;
  const cx=EF_R+frac*(w-2*EF_R);
  if(efBall)efBall.style.left=cx+'px';
@@ -515,7 +535,9 @@ function ligarEsforcoAnim(on){if(on){if(!efRaf){efMedir();efRaf=requestAnimation
  else if(efRaf){cancelAnimationFrame(efRaf);efRaf=0;}}
 
 // --- arrastar/clicar na pista ---
-function efFrac(e){const r=efTrack.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));}
+function efFrac(e){const r=efTrack.getBoundingClientRect();
+ if(efTrack.dataset.orient==='vertical')return Math.max(0,Math.min(1,(r.bottom-e.clientY)/r.height));
+ return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));}
 function efNivel(frac){return frac<0.33?'rapido':frac<0.67?'normal':'alto';}
 if(efTrack){
  efTrack.addEventListener('pointerdown',e=>{efArr=true;try{efTrack.setPointerCapture(e.pointerId);}catch(_){}

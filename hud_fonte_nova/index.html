@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="nebell-hud-versao" content="__VERSAO__">
+<meta name="nebell-hud-interface" content="nova">
+<title>N.E.B.E.L.L.</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700&family=Inter:wght@400;500;600&family=Share+Tech+Mono&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<script>window.NEBELL_MAQUINA="__MAQUINA__";</script>
+</head>
+<body data-state="idle" data-bigbang="__BIGBANG__" data-conversa="off">
+<div class="app" id="app">
+
+  <!-- BARRA LATERAL (histórico) -->
+  <aside class="sidebar" id="sidebar">
+    <div class="cabeca">
+      <div class="marca">
+        <svg class="glifo" viewBox="0 0 40 40" fill="none" stroke="url(#g)" stroke-width="1.6">
+          <defs><linearGradient id="g" x1="0" y1="0" x2="40" y2="40">
+            <stop offset="0" stop-color="#c89bff"/><stop offset=".5" stop-color="#ff6bd6"/><stop offset="1" stop-color="#6bb6ff"/>
+          </linearGradient></defs>
+          <circle cx="20" cy="20" r="13"/><ellipse cx="20" cy="20" rx="13" ry="5"/>
+          <ellipse cx="20" cy="20" rx="5" ry="13"/><circle cx="20" cy="20" r="2.4" fill="#c89bff" stroke="none"/>
+        </svg>
+        <b>N.E.B.E.L.L.</b>
+      </div>
+      <button class="icone-btn recolher" id="recolher" title="Esconder a barra lateral" aria-label="Esconder a barra lateral">
+        <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+    </div>
+
+    <!-- #hist-wrap mantém o que o app.js espera; a lista fica sempre visível -->
+    <div class="hist-wrap">
+      <button id="hist-nova" type="button" class="novo"><span class="hist-mais">＋</span>&nbsp; Nova conversa</button>
+      <div class="sec">Histórico</div>
+      <div class="hist" id="hist-lista"></div>
+      <button id="hist" class="oculto" aria-hidden="true" tabindex="-1"></button>
+      <div id="hist-pop" class="oculto" hidden></div>
+    </div>
+
+    <div class="rodape">
+      <button class="item" id="abreCfg">⚙&nbsp; Configurações</button>
+      <div class="chip-online"><span class="ponto"></span> Online · <b id="nomeMaquina">—</b></div>
+    </div>
+  </aside>
+
+  <!-- CONVERSA -->
+  <main class="chat">
+    <header class="topbar">
+      <button class="abre-lateral" id="abreLateral" aria-label="Mostrar a barra lateral">
+        <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <div class="cerebro">
+        <span class="cereb-pt"></span>
+        <label for="modelo" class="cerebro-lb">Cérebro</label>
+        <select id="modelo">
+          <option value="auto">Automático (avisa)</option>
+          <option value="geral">Geral</option>
+          <option value="codigo">Programação</option>
+        </select>
+      </div>
+      <div class="espaco"></div>
+      <div id="state" class="estado-mini">EM ESPERA</div>
+      <button class="btn-sis" id="btnSistema" title="Painel do sistema" aria-label="Painel do sistema">
+        <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+      </button>
+    </header>
+
+    <section class="corpo">
+      <!-- BOAS-VINDAS (some quando a conversa começa) -->
+      <div class="boasvindas" id="boasvindas">
+        <div class="orbe"><span class="halo"></span><canvas id="hud"></canvas></div>
+        <h1 class="saud">Sistemas online, <span class="g">senhor</span>.</h1>
+        <p class="sub" id="sub">Peça para escrever, programar, pesquisar na web ou controlar o computador. É só falar ou escrever.</p>
+        <div class="cards">
+          <button class="card" data-p="Faça um sistema CRUD em Java">
+            <span class="ic">&lt;/&gt;</span><b>Programar</b><span>“Faça um sistema CRUD em Java”</span>
+          </button>
+          <button class="card" data-p="Como está meu computador agora?">
+            <span class="ic">▤</span><b>Ver a máquina</b><span>“Como está meu computador agora?”</span>
+          </button>
+          <button class="card" data-p="Como está a cotação do dólar hoje?">
+            <span class="ic">◷</span><b>Pesquisar</b><span>“Como está a cotação do dólar hoje?”</span>
+          </button>
+        </div>
+      </div>
+      <!-- LOG da conversa -->
+      <div id="log"></div>
+    </section>
+
+    <footer class="composer">
+      <div id="work"></div>
+      <div class="caixa">
+        <div class="linha-txt">
+          <button id="cancelar" class="in-x" title="Cancelar a gravação" hidden>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+          </button>
+          <input class="prompt" id="txt" placeholder="Escreva uma mensagem, senhor…" autocomplete="off">
+          <button id="micbtn" class="mic" title="Clique para falar" data-modo="mic" aria-label="Falar">
+            <svg class="ic ic-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21"/><line x1="8.5" y1="21" x2="15.5" y2="21"/></svg>
+            <svg class="ic ic-enviar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2" fill="currentColor" stroke="none"/></svg>
+            <svg class="ic ic-parar" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          </button>
+          <button class="enviar" id="btnEnviar" aria-label="Enviar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 11l18-8-8 18-2-7-8-3Z"/></svg>
+          </button>
+        </div>
+        <div class="ferramentas">
+          <button class="pill" id="file">📎 Anexar</button>
+          <div class="effort-wrap">
+            <button class="btn-esf" id="effort" data-nivel="normal" title="Nível de esforço do modelo">
+              <span class="esf-ic"><i></i><i></i><i></i></span> Esforço
+            </button>
+            <div class="effort-pop" id="effort-pop" data-nivel="normal" hidden>
+              <div class="ep-titulo">ESFORÇO</div>
+              <div class="ep-nome" id="ep-nome">MÉDIA</div>
+              <div class="ef-area">
+                <div class="ef-track" id="ef-track" data-nivel="normal" data-orient="vertical">
+                  <div class="ef-fill" id="ef-fill"><canvas id="ef-canvas"></canvas></div>
+                  <div class="ef-ball" id="ef-ball"></div>
+                </div>
+                <div class="ep-legenda"><span>ALTA</span><span>MÉDIA</span><span>RÁPIDA</span></div>
+              </div>
+              <div class="ep-dica">Arraste a bolinha.<br>Mais alto = pensa mais antes.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="dica">O microfone escuta até você mandar. A fala ignora os blocos de código.</p>
+    </footer>
+  </main>
+
+  <!-- PAINEL SISTEMA -->
+  <aside class="sistema" id="painelSis" hidden>
+    <div class="sis-cab">
+      <div class="bloco-tit">Sistema</div>
+      <div class="relogio"><b id="clk">--:--</b><span id="dt"></span></div>
+    </div>
+    <div>
+      <div class="bloco-tit">Telemetria</div>
+      <div class="stat"><div class="top">Processador <b id="cpuV">--</b></div><div class="barra"><i id="cpu"></i></div></div>
+      <div class="stat"><div class="top">Memória <b id="ramV">--</b></div><div class="barra"><i id="ram"></i></div></div>
+      <div class="stat"><div class="top">Placa de vídeo <b id="gpuV">--</b></div><div class="barra"><i id="gpu"></i></div></div>
+      <div class="stat"><div class="top">Rede <b id="netV">--</b></div><div class="barra"><i id="net"></i></div></div>
+    </div>
+    <div>
+      <div class="bloco-tit">Sessão</div>
+      <div class="linhainfo"><span>Máquina</span><b id="maqSessao">—</b></div>
+      <div class="linhainfo"><span>Modelo</span><b id="mdl">qwen3.5:4b</b></div>
+      <div class="linhainfo"><span>Voz</span><b id="voz">--</b></div>
+      <div class="linhainfo"><span>Reconhecimento</span><b id="stt">--</b></div>
+      <div class="linhainfo"><span>Microfone</span><b id="micV">--</b></div>
+      <div class="linhainfo"><span>Local</span><b id="loc">--</b></div>
+    </div>
+  </aside>
+
+  <!-- CONFIGURAÇÕES -->
+  <div class="modal" id="modalCfg">
+    <div class="cfg">
+      <div class="cfg-cab">
+        <b>Configurações</b>
+        <button class="icone-btn" id="fechaCfg" aria-label="Fechar">
+          <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="cfg-corpo">
+        <div class="cfg-sec">Interface</div>
+        <div class="cfg-lin"><div class="txt"><b>Aparência</b><span>Troca entre a interface clássica e a nova (reinicia a NEBELL)</span></div>
+          <select class="cfg-sel" id="selInterface"><option value="classica">Clássica</option><option value="nova" selected>Nova</option></select></div>
+
+        <div class="cfg-sec">Voz</div>
+        <div class="cfg-lin"><div class="txt"><b>Voz da NEBELL</b><span>Qual voz ela usa para falar</span></div>
+          <select class="cfg-sel" id="vozSel"><option value="">—</option></select></div>
+
+        <div class="cfg-sec">Microfone</div>
+        <div class="cfg-lin"><div class="txt"><b>Entrada de áudio</b><span>Qual microfone ela escuta</span></div>
+          <select class="cfg-sel" id="mic"><option value="auto">Automático</option></select></div>
+
+        <div class="cfg-sec">Aparência do núcleo</div>
+        <div class="cfg-lin"><div class="txt"><b>Respiração do núcleo</b><span>O leve pulsar que mostra que ela está viva</span></div><div class="sw on" data-sw="resp"></div></div>
+
+        <div class="cfg-nota">Mais ajustes (modelos por tarefa, Whisper, inicialização) chegam aqui conforme a gente liga cada um no motor.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="veu" id="veu"></div>
+</div>
+
+<script src="formas.js"></script>
+<script src="app.js"></script>
+<script>
+/* ===== Ajustes da interface Nova (aditivo — não mexe no app.js) =====
+   O app.js já cuida de mensagens, markdown, microfone, telemetria,
+   esforço e troca de modelo. Aqui só tratamos o que é específico desta
+   casca: boas-vindas que somem, barra lateral recolhível, painel
+   Sistema, Configurações e a carga inicial do histórico. */
+(function(){
+  var $=function(s){return document.querySelector(s);};
+  function bridge(){return (window.pywebview&&window.pywebview.api)?window.pywebview.api:null;}
+
+  /* nome da máquina: o engine injeta window.NEBELL_MAQUINA */
+  var nm=(window.NEBELL_MAQUINA||'nitro-v15');
+  var a=$('#nomeMaquina'); if(a)a.textContent=nm;
+  var b=$('#maqSessao'); if(b)b.textContent=nm;
+
+  /* boas-vindas somem quando chega a 1ª mensagem no #log */
+  var log=$('#log');
+  if(log){
+    var mo=new MutationObserver(function(){
+      document.body.dataset.conversa = log.children.length ? 'on' : 'off';
+    });
+    mo.observe(log,{childList:true});
+  }
+
+  /* cards preenchem o campo e enviam (dispara Enter que o app.js escuta) */
+  document.querySelectorAll('.card').forEach(function(c){
+    c.addEventListener('click',function(){
+      var t=$('#txt'); if(!t)return;
+      t.value=c.dataset.p; t.focus();
+      t.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    });
+  });
+  /* botão enviar dedicado também manda */
+  var env=$('#btnEnviar');
+  if(env)env.addEventListener('click',function(){
+    var t=$('#txt'); if(!t||!t.value.trim())return;
+    t.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+  });
+
+  /* carga inicial do histórico na barra lateral (o app.js só busca ao
+     abrir o popover; aqui pedimos uma vez quando a ponte estiver pronta) */
+  function carregarHist(tent){
+    var br=bridge();
+    if(br&&br.pedir_conversas){
+      Promise.resolve(br.pedir_conversas()).then(function(l){
+        if(window.nebellUI&&window.nebellUI.setConversas)window.nebellUI.setConversas(l||[]);
+      }).catch(function(){});
+    } else if((tent||0)<40){ setTimeout(function(){carregarHist((tent||0)+1);},200); }
+  }
+  carregarHist(0);
+  /* ao criar nova conversa, recarrega a lista um instante depois */
+  var nova=$('#hist-nova');
+  if(nova)nova.addEventListener('click',function(){ setTimeout(function(){carregarHist(0);},400); });
+
+  /* recolher / mostrar a barra lateral */
+  var app=$('#app'), sb=$('#sidebar'), veu=$('#veu'), sis=$('#painelSis');
+  var rec=$('#recolher');
+  if(rec)rec.addEventListener('click',function(){
+    if(innerWidth<=760){ sb.classList.remove('abrir'); veu.classList.remove('abrir'); }
+    else app.classList.add('recolhida');
+  });
+  var abL=$('#abreLateral');
+  if(abL)abL.addEventListener('click',function(){
+    if(innerWidth<=760){ sb.classList.add('abrir'); veu.classList.add('abrir'); }
+    else app.classList.remove('recolhida');
+  });
+
+  /* painel Sistema (ícone discreto) */
+  var bs=$('#btnSistema');
+  if(bs)bs.addEventListener('click',function(){
+    var abrir = sis.hasAttribute('hidden') || !sis.classList.contains('abrir');
+    if(innerWidth<=900){ sis.classList.toggle('abrir',abrir); veu.classList.toggle('abrir',abrir); }
+    else { sis.toggleAttribute('hidden'); }
+    bs.classList.toggle('ativo', innerWidth<=900 ? abrir : !sis.hasAttribute('hidden'));
+  });
+
+  /* Configurações */
+  var modal=$('#modalCfg');
+  var ac=$('#abreCfg');
+  if(ac)ac.addEventListener('click',function(){ modal.classList.add('abrir'); if(innerWidth<=760){sb.classList.remove('abrir');veu.classList.remove('abrir');} });
+  var fc=$('#fechaCfg');
+  if(fc)fc.addEventListener('click',function(){ modal.classList.remove('abrir'); });
+  modal.addEventListener('click',function(e){ if(e.target===modal)modal.classList.remove('abrir'); });
+  document.querySelectorAll('[data-sw]').forEach(function(s){ s.addEventListener('click',function(){ s.classList.toggle('on'); }); });
+
+  /* a troca de interface (#selInterface) é ligada pelo app.js, que serve
+     as duas peles — aqui não duplicamos. */
+
+  /* véu (celular) fecha tudo */
+  if(veu)veu.addEventListener('click',function(){ sb.classList.remove('abrir'); sis.classList.remove('abrir'); veu.classList.remove('abrir'); });
+})();
+</script>
+</body>
+</html>
