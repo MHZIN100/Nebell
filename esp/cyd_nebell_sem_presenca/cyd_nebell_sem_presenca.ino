@@ -111,6 +111,22 @@ struct Quarto {
 };
 Quarto quarto;
 
+// ---------------- Cerebro (autonomia), vindo do PC ----------------
+// A NEBELL manda {"tipo":"autonomia","ativa":..,"ar":..,"luz":..,"limite":..}
+// para a tela mostrar as DECISOES: vigiando/hibernando, ar ligado, e pintar
+// a temperatura de alerta quando ela passa do limite configurado.
+struct Cerebro {
+  bool  valido = false;
+  bool  ativa  = true;    // false = hibernando
+  bool  ar     = false;   // ar-condicionado ligado (decisao da NEBELL)
+  bool  luz    = false;   // luz ligada (decisao da NEBELL)
+  float limite = NAN;     // limite de temperatura (para o alerta visual)
+};
+Cerebro cerebro;
+
+bool  conectadoPC = false;  // link WebSocket com o PC (bolinha no cabecalho)
+float tempAnterior = NAN;   // temperatura anterior (seta de tendencia)
+
 // ---------------- Animacao ----------------
 enum Forma { F_ORBITA, F_ONDA, F_ELIPSE, F_ESFERA, F_CAOS, F_ESPIRAL };
 
@@ -172,16 +188,21 @@ void desenharSol(int cx, int cy, int r) {
 
 void desenharCabecalho() {
   tft.fillRect(0, 0, LARGURA, 24, COR_BARRA);
+
+  // Marca + cidade
   tft.setTextDatum(ML_DATUM);
-  tft.setTextColor(TFT_WHITE, COR_BARRA);
-  tft.drawString(CIDADE, 8, 12, 2);
+  tft.setTextColor(COR_HORA, COR_BARRA);
+  tft.drawString("NEBELL", 8, 12, 2);
+  tft.setTextColor(COR_FRACO, COR_BARRA);
+  tft.drawString(CIDADE, 64, 13, 1);
 
-  if (clima.valido) {
-    tft.setTextDatum(MR_DATUM);
-    tft.setTextColor(COR_FRACO, COR_BARRA);
-    tft.drawString(String("atualizado ") + clima.atualizado, 288, 12, 1);
-  }
+  // Link com o PC: bolinha verde quando o WebSocket esta conectado
+  uint16_t cp = conectadoPC ? COR_VERDE : rgb(130, 70, 70);
+  tft.fillCircle(264, 12, 4, cp);
+  tft.setTextColor(conectadoPC ? COR_VERDE : COR_FRACO, COR_BARRA);
+  tft.drawString("PC", 272, 12, 1);
 
+  // Sinal do WiFi
   int barras = 0;
   if (WiFi.status() == WL_CONNECTED) {
     int rssi = WiFi.RSSI();
@@ -189,7 +210,7 @@ void desenharCabecalho() {
   }
   for (int i = 0; i < 4; i++) {
     int h = 4 + i * 3;
-    tft.fillRect(295 + i * 5, 18 - h, 3, h, i < barras ? TFT_WHITE : COR_CARTAO);
+    tft.fillRect(298 + i * 5, 18 - h, 3, h, i < barras ? TFT_WHITE : COR_CARTAO);
   }
 }
 
@@ -230,50 +251,84 @@ void desenharRua() {
   tft.drawString("umid " + String(clima.umidade) + "%", 302, 40, 1);
 }
 
-// Cartao QUARTO: leituras REAIS do DevKit (temp/umidade/luz/obstaculo).
+// Setinha de tendencia da temperatura (sobe = esquentando, desce = esfriando).
+void desenharTendencia(int x, int y) {
+  if (isnan(quarto.temp) || isnan(tempAnterior)) return;
+  float d = quarto.temp - tempAnterior;
+  if (d > 0.1f)        tft.fillTriangle(x, y + 7, x + 6, y + 7, x + 3, y, COR_QUENTE);
+  else if (d < -0.1f)  tft.fillTriangle(x, y, x + 6, y, x + 3, y + 7, COR_FRIO);
+}
+
+// Cartao QUARTO: o coracao do painel. Junta as leituras REAIS do DevKit
+// (temperatura, umidade, luz) com as DECISOES da NEBELL (vigiando/hibernando,
+// ar ligado) e pinta a temperatura de alerta quando passa do limite.
 void desenharQuarto() {
+  bool alerta = (cerebro.valido && !isnan(cerebro.limite) && !isnan(quarto.temp)
+                 && quarto.temp >= cerebro.limite);
+
   tft.fillRoundRect(8, 116, 304, 50, 8, COR_CARTAO);
-  if (quarto.obstaculo) tft.drawRoundRect(8, 116, 304, 50, 8, COR_AMBAR);
+  if (alerta) tft.drawRoundRect(8, 116, 304, 50, 8, COR_QUENTE);
 
   tft.setTextDatum(TL_DATUM);
   tft.setTextColor(COR_FRACO, COR_CARTAO);
-  tft.drawString("QUARTO - sensores", 18, 122, 2);
+  tft.drawString("QUARTO", 18, 120, 2);
+
+  // Status do cerebro / frescor dos sensores (canto superior direito)
+  tft.setTextDatum(TR_DATUM);
+  unsigned long idade = quarto.valido ? (millis() - quarto.recebido) / 1000 : 99999;
+  if (!quarto.valido) {
+    tft.setTextColor(COR_FRACO, COR_CARTAO);
+    tft.drawString("sem sensores", 304, 120, 2);
+  } else if (idade > 60) {
+    tft.setTextColor(COR_AMBAR, COR_CARTAO);
+    tft.drawString("sensor offline", 304, 120, 2);
+  } else if (cerebro.valido && !cerebro.ativa) {
+    tft.setTextColor(COR_FRACO, COR_CARTAO);
+    tft.drawString("hibernando", 304, 120, 2);
+  } else {
+    tft.setTextColor(COR_VERDE, COR_CARTAO);
+    tft.drawString("vigiando", 304, 120, 2);
+  }
 
   if (!quarto.valido) {
+    tft.setTextDatum(TL_DATUM);
     tft.setTextColor(COR_FRACO, COR_CARTAO);
     tft.drawString("Aguardando sensores...", 18, 142, 2);
     return;
   }
 
-  // Temperatura (destaque, fonte grande)
+  // Temperatura em destaque (vermelha no alerta) + seta de tendencia
   char t[12];
   if (!isnan(quarto.temp)) snprintf(t, sizeof(t), "%.1fC", quarto.temp);
   else                     snprintf(t, sizeof(t), "--C");
-  tft.setTextColor(TFT_WHITE, COR_CARTAO);
-  tft.drawString(t, 18, 139, 4);
+  tft.setTextDatum(TL_DATUM);
+  tft.setTextColor(alerta ? COR_QUENTE : TFT_WHITE, COR_CARTAO);
+  tft.drawString(t, 16, 137, 4);
+  desenharTendencia(90, 140);
 
   // Umidade
-  char u[14];
-  if (!isnan(quarto.umid)) snprintf(u, sizeof(u), "umid %d%%", (int)lroundf(quarto.umid));
-  else                     snprintf(u, sizeof(u), "umid --");
+  char u[8];
+  if (!isnan(quarto.umid)) snprintf(u, sizeof(u), "%d%%", (int)lroundf(quarto.umid));
+  else                     snprintf(u, sizeof(u), "--");
+  tft.setTextColor(COR_FRACO, COR_CARTAO);
+  tft.drawString("umid", 108, 128, 1);
   tft.setTextColor(COR_FRIO, COR_CARTAO);
-  tft.drawString(u, 118, 148, 2);
+  tft.drawString(u, 108, 138, 2);
 
-  // Luz do comodo (acesa/apagada)
+  // Chip do AR: a decisao da NEBELL (amarelo quando ligado)
+  bool arOn = cerebro.valido && cerebro.ar;
+  uint16_t car = arOn ? COR_AMBAR : COR_FRACO;
+  tft.drawRoundRect(170, 136, 60, 20, 4, car);
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(car, COR_CARTAO);
+  tft.drawString(arOn ? "AR ON" : "AR off", 200, 146, 2);
+
+  // Luz do comodo (estado real, pelo LDR)
   uint16_t cl = quarto.ligada ? COR_SOL : COR_FRACO;
-  tft.fillCircle(210, 150, 4, cl);
+  tft.fillCircle(246, 146, 4, cl);
+  tft.setTextDatum(ML_DATUM);
   tft.setTextColor(cl, COR_CARTAO);
-  tft.drawString(quarto.ligada ? "luz on" : "luz off", 220, 142, 2);
-
-  // Obstaculo (canto sup. direito) e frescor (canto inf. direito)
-  tft.setTextDatum(TR_DATUM);
-  uint16_t co = quarto.obstaculo ? COR_AMBAR : COR_VERDE;
-  tft.setTextColor(co, COR_CARTAO);
-  tft.drawString(quarto.obstaculo ? "obst: sim" : "obst: nao", 304, 122, 2);
-
-  unsigned long dt = (millis() - quarto.recebido) / 1000;
-  tft.setTextColor(dt > 15 ? COR_AMBAR : COR_FRACO, COR_CARTAO);
-  tft.drawString(dt > 60 ? String("offline") : (String("ha ") + dt + "s"), 304, 150, 1);
+  tft.drawString("luz", 254, 146, 2);
 }
 
 // Tres cartoes de previsao
@@ -485,9 +540,13 @@ void aoReceberWs(WStype_t tipo, uint8_t* payload, size_t tamanho) {
   switch (tipo) {
     case WStype_CONNECTED:
       Serial.println("WebSocket conectado ao PC");
+      conectadoPC = true;
+      if (!modoAtivo) desenharCabecalho();
       break;
     case WStype_DISCONNECTED:
       Serial.println("WebSocket caiu. Tentando de novo...");
+      conectadoPC = false;
+      if (!modoAtivo) desenharCabecalho();
       break;
     case WStype_TEXT: {
       JsonDocument doc;
@@ -497,7 +556,11 @@ void aoReceberWs(WStype_t tipo, uint8_t* payload, size_t tamanho) {
 
       // (1) Leituras do DevKit, repassadas pelo PC: atualiza o cartao.
       if (!strcmp(msgTipo, "quarto")) {
-        if (!doc["temperatura"].isNull()) quarto.temp = doc["temperatura"].as<float>();
+        if (!doc["temperatura"].isNull()) {
+          float nova = doc["temperatura"].as<float>();
+          if (!isnan(quarto.temp)) tempAnterior = quarto.temp;  // para a tendencia
+          quarto.temp = nova;
+        }
         if (!doc["umidade"].isNull())     quarto.umid = doc["umidade"].as<float>();
         quarto.luz       = doc["luz"]       | 0;
         quarto.ligada    = doc["ligada"]    | false;
@@ -505,6 +568,17 @@ void aoReceberWs(WStype_t tipo, uint8_t* payload, size_t tamanho) {
         quarto.recebido  = millis();
         quarto.valido    = true;
         if (!modoAtivo) desenharQuarto();   // so redesenha no monitoramento
+        return;
+      }
+
+      // (1b) Decisoes da NEBELL (autonomia): vigiando/hibernando, ar, limite.
+      if (!strcmp(msgTipo, "autonomia")) {
+        cerebro.ativa  = doc["ativa"] | true;
+        cerebro.ar     = doc["ar"]    | false;
+        cerebro.luz    = doc["luz"]   | false;
+        if (!doc["limite"].isNull()) cerebro.limite = doc["limite"].as<float>();
+        cerebro.valido = true;
+        if (!modoAtivo) desenharQuarto();
         return;
       }
 

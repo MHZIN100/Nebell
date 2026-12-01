@@ -11347,15 +11347,36 @@ def estado_da_autonomia():
 
 def _empurrar_autonomia():
     """Manda o estado atual da autonomia para a janela (botão hibernar,
-    desfazer, o que está ligado)."""
-    if estado.hud is None:
-        return
+    desfazer, o que está ligado) e um resumo para a CYD (tela), para a
+    tela mostrar as decisões do cérebro."""
     try:
         info = estado_da_autonomia()
         info["disponivel"] = estado.autonomia is not None
-        estado.hud.set_autonomia(info)
     except Exception:
-        pass
+        return
+
+    if estado.hud is not None:
+        try:
+            estado.hud.set_autonomia(info)
+        except Exception:
+            pass
+
+    # Resumo para a CYD. A placa de sensores (DevKit) ignora este tipo;
+    # só a tela o usa. Nunca pode estourar: a autonomia não depende disso.
+    if estado.enviador_esp is not None:
+        try:
+            limite = None
+            if estado.autonomia is not None:
+                limite = estado.autonomia.cfg.get("temp_limite")
+            estado.enviador_esp.enviar({
+                "tipo": "autonomia",
+                "ativa": bool(info.get("ligada", True)),
+                "ar": bool(info.get("ar", False)),
+                "luz": bool(info.get("luz", False)),
+                "limite": limite,
+            })
+        except Exception:
+            pass
 
 
 def hud_set_hibernar(hibernar):
