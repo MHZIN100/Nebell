@@ -10945,6 +10945,9 @@ def run_hud_mode():
     estado.hud.obter_arquivadas = listar_arquivadas
     estado.hud.on_arquivar_conversa = hud_arquivar_conversa
     estado.hud.on_excluir_conversa = hud_excluir_conversa
+    estado.hud.on_hibernar = hud_set_hibernar
+    estado.hud.on_reverter = hud_reverter_autonomia
+    estado.hud.obter_autonomia = estado_da_autonomia
     estado.hud.on_ready = hud_ready
 
     if not estado.hud.create():
@@ -11234,6 +11237,18 @@ def _ler_config_autonomia():
     return cfg, aciona
 
 
+def _ler_hibernando():
+    """Lê se a autonomia ficou hibernando (botão da janela). Erro -> não."""
+    try:
+        if CONFIG_FILE.is_file():
+            dados = json.loads(CONFIG_FILE.read_text(encoding="utf-8")) or {}
+            return bool(isinstance(dados, dict)
+                        and dados.get("autonomia_hibernando", False))
+    except Exception:
+        pass
+    return False
+
+
 def _ao_sensor_esp(dados):
     """Uma leitura chegou da placa: a autonomia decide e a NEBELL avisa.
     Roda numa thread da ponte ESP, então nunca pode estourar."""
@@ -11264,6 +11279,94 @@ def _ao_sensor_esp(dados):
             except Exception:
                 pass
 
+    _empurrar_autonomia()
+
+
+def _gravar_config_campo(chave, valor):
+    """Grava um campo em nebell_config.json sem apagar o resto. Tolerante:
+    só avisa no console se não der para gravar."""
+    try:
+        atual = {}
+        if CONFIG_FILE.is_file():
+            try:
+                atual = json.loads(CONFIG_FILE.read_text(encoding="utf-8")) or {}
+            except Exception:
+                atual = {}
+        if not isinstance(atual, dict):
+            atual = {}
+        atual[chave] = valor
+        CONFIG_FILE.write_text(
+            json.dumps(atual, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        return True
+    except Exception as exc:
+        print(f"[Config] Não consegui salvar '{chave}': {exc}")
+        return False
+
+
+def estado_da_autonomia():
+    """Espelho do cérebro para a janela. Padrão seguro quando não há ESP."""
+    if estado.autonomia is not None:
+        try:
+            return estado.autonomia.estado_atual()
+        except Exception:
+            pass
+    return {"ligada": True, "ar": False, "luz": False, "tem_desfazer": False,
+            "disponivel": estado.autonomia is not None}
+
+
+def _empurrar_autonomia():
+    """Manda o estado atual da autonomia para a janela (botão hibernar,
+    desfazer, o que está ligado)."""
+    if estado.hud is None:
+        return
+    try:
+        info = estado_da_autonomia()
+        info["disponivel"] = estado.autonomia is not None
+        estado.hud.set_autonomia(info)
+    except Exception:
+        pass
+
+
+def hud_set_hibernar(hibernar):
+    """O botão de hibernação da janela: pausa (ou retoma) a autonomia.
+    Fica gravado, então sobrevive a reiniciar."""
+    hibernar = bool(hibernar)
+    if estado.autonomia is not None:
+        estado.autonomia.ligar_autonomia(not hibernar)
+    _gravar_config_campo("autonomia_hibernando", hibernar)
+    ui_message("nebell",
+               "Entrando em hibernação, senhor. Paro de agir sozinha até "
+               "você me reativar."
+               if hibernar else
+               "Autonomia reativada, senhor. Volto a cuidar da sala.")
+    _empurrar_autonomia()
+
+
+def hud_reverter_autonomia():
+    """O botão 'Desfazer' da janela: reverte a última ação da autonomia."""
+    aut = estado.autonomia
+    if aut is None:
+        ui_message("nebell", "A autonomia não está ligada agora, senhor.")
+        return
+
+    acao = aut.reverter()
+    if acao is None:
+        ui_message("nebell", "Não há nada recente pra desfazer, senhor.")
+        _empurrar_autonomia()
+        return
+
+    ui_message("nebell", acao["texto"])
+    print(f"[Autonomia] (revertido) {acao['texto']}")
+    if _AUTONOMIA_ACIONA and estado.enviador_esp is not None:
+        try:
+            estado.enviador_esp.enviar(
+                {"acao": acao["alvo"], "ligar": acao["ligar"]}
+            )
+        except Exception:
+            pass
+    _empurrar_autonomia()
+
 
 def iniciar_esp():
     """Liga a ponte para a placa ESP32 (monitor remoto + sensores), se
@@ -11282,7 +11385,11 @@ def iniciar_esp():
                 global _AUTONOMIA_ACIONA
                 cfg_aut, _AUTONOMIA_ACIONA = _ler_config_autonomia()
                 estado.autonomia = nebell_autonomia.Autonomia(cfg=cfg_aut)
+                # respeita a hibernação que ficou gravada do botão
+                if _ler_hibernando():
+                    estado.autonomia.ligar_autonomia(False)
                 enviador.on_mensagem = _ao_sensor_esp
+                _empurrar_autonomia()
 
             return True
     except Exception as exc:

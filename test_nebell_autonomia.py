@@ -117,6 +117,41 @@ class TestLuz(unittest.TestCase):
         self.assertTrue(aut.luz)
 
 
+class TestReverter(unittest.TestCase):
+    def test_desfaz_a_ultima_acao(self):
+        aut, _ = motor(luz_regra=False, ar_cooldown=0, ar_min_ligado=0,
+                       temp_limite=26, temp_margem=1, reverter_silencio=1800)
+        aut.avaliar({"temp": 28})                 # liga o ar
+        self.assertTrue(aut.ar)
+        rev = aut.reverter()
+        self.assertIsNotNone(rev)
+        self.assertEqual(rev["alvo"], "ar")
+        self.assertFalse(rev["ligar"])
+        self.assertFalse(aut.ar)
+
+    def test_apos_reverter_fica_em_silencio(self):
+        aut, rel = motor(luz_regra=False, ar_cooldown=0, ar_min_ligado=0,
+                         temp_limite=26, temp_margem=1, reverter_silencio=600)
+        aut.avaliar({"temp": 28})
+        aut.reverter()
+        self.assertEqual(aut.avaliar({"temp": 30}), [])   # calor, mas respeita
+        self.assertFalse(aut.ar)
+        rel[0] += 601
+        self.assertTrue(any(a["ligar"] for a in aut.avaliar({"temp": 30})))
+
+    def test_nada_a_desfazer(self):
+        aut, _ = motor()
+        self.assertIsNone(aut.reverter())
+
+    def test_reverter_zera_o_desfazer(self):
+        aut, _ = motor(luz_regra=False, ar_cooldown=0, ar_min_ligado=0)
+        aut.avaliar({"temp": 30})
+        self.assertTrue(aut.estado_atual()["tem_desfazer"])
+        aut.reverter()
+        self.assertFalse(aut.estado_atual()["tem_desfazer"])
+        self.assertIsNone(aut.reverter())
+
+
 class TestMestre(unittest.TestCase):
     def test_desligada_nao_age(self):
         aut, _ = motor(ligada=False, luz_so_no_escuro=False)

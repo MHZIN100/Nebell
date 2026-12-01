@@ -764,4 +764,35 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     sb.classList.remove('abrir'); if(sis)sis.classList.remove('abrir'); veu.classList.remove('abrir');
     var bt=$('#btnSistema'); if(bt)bt.classList.remove('ativo');
   });
+
+  /* ---- Autonomia (casa): hibernar + desfazer ----
+     O Python empurra o estado por window.nebellUI.setAutonomia; os botões
+     pedem de volta via a ponte. */
+  var railAuto=$('#railAuto'), btnHib=$('#btnHibernar'), btnDes=$('#btnDesfazer');
+  var hibernando=false;
+  function aplicarAutonomia(info){
+    info=info||{};
+    if(railAuto)railAuto.hidden = !info.disponivel;
+    hibernando = (info.ligada===false);
+    if(btnHib){
+      btnHib.classList.toggle('on', hibernando);
+      btnHib.textContent = hibernando ? '💤 Hibernando' : 'Hibernar';
+      btnHib.title = hibernando ? 'Reativar a autonomia' : 'Pausar a autonomia';
+    }
+    if(btnDes)btnDes.hidden = !info.tem_desfazer;
+  }
+  if(window.nebellUI)window.nebellUI.setAutonomia=aplicarAutonomia;
+  if(btnHib)btnHib.addEventListener('click',function(){
+    var b=bridge(); if(b&&b.set_hibernar){ try{b.set_hibernar(!hibernando);}catch(e){} }
+  });
+  if(btnDes)btnDes.addEventListener('click',function(){
+    var b=bridge(); if(b&&b.reverter_autonomia){ try{b.reverter_autonomia();}catch(e){} }
+  });
+  function carregarAutonomia(tent){
+    var b=bridge();
+    if(b&&b.pedir_autonomia){
+      Promise.resolve(b.pedir_autonomia()).then(aplicarAutonomia).catch(function(){});
+    } else if((tent||0)<40){ setTimeout(function(){carregarAutonomia((tent||0)+1);},200); }
+  }
+  carregarAutonomia(0);
 })();

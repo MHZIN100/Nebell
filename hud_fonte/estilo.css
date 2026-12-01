@@ -279,6 +279,13 @@ body[data-nucleo="off"] .orbe{display:none}
 .rail-sis{margin-top:4px; background:none; border:1px solid var(--line); color:var(--dim); cursor:pointer;
   padding:7px 13px; border-radius:10px; font:500 11px var(--d-ui); box-shadow:none}
 .rail-sis:hover{border-color:var(--line-2); color:var(--text); background:var(--acc-soft)}
+.rail-auto{display:flex; flex-direction:column; gap:7px; width:100%; align-items:center; margin-top:2px}
+.rail-btn{width:86%; max-width:190px; padding:8px 12px; border-radius:10px; cursor:pointer; box-shadow:none;
+  font:500 11.5px var(--d-ui); border:1px solid var(--line-2); background:var(--panel); color:var(--text)}
+.rail-btn.desfazer{border-color:rgba(255,180,77,.4); color:#ffc879}
+.rail-btn.desfazer:hover{background:rgba(255,180,77,.14); border-color:#ffb44d}
+.rail-btn.hibernar:hover{background:var(--acc-soft); border-color:var(--acc)}
+.rail-btn.hibernar.on{background:rgba(107,134,255,.16); border-color:#6b86ff; color:#b9c6ff}
 
 /* ---- painel SISTEMA (gaveta pela direita) ---- */
 .sistema{position:fixed; top:0; right:0; height:100%; width:320px; max-width:88vw; z-index:50;

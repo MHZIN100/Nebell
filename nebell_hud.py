@@ -37,7 +37,7 @@ WINDOW_TITLE = "N.E.B.E.L.L."
 # quem ja tinha um hud/index.html de uma versao anterior nunca recebia
 # as mudancas novas. Foi o que aconteceu com o botao ARQUIVO, que estava
 # no codigo e nao aparecia na janela.
-HUD_VERSAO = 36
+HUD_VERSAO = 37
 MARCA_DE_VERSAO = "nebell-hud-versao"
 WINDOW_WIDTH = 1180
 WINDOW_HEIGHT = 720
@@ -111,6 +111,9 @@ class HudBridge:
         self.obter_arquivadas = None    # HUD->Python: lista das arquivadas
         self.on_arquivar_conversa = None  # HUD->Python: arquivar/desarquivar (id, arquivar)
         self.on_excluir_conversa = None   # HUD->Python: excluir de vez (id)
+        self.obter_autonomia = None     # HUD->Python: estado da autonomia (casa)
+        self.on_hibernar = None         # HUD->Python: hibernar/retomar (bool)
+        self.on_reverter = None         # HUD->Python: desfazer a última ação
 
         self._pending = []
         self._lock = threading.Lock()
@@ -164,6 +167,35 @@ class HudBridge:
                 threading.Thread(
                     target=bridge.on_set_voz, args=(str(chave),), daemon=True
                 ).start()
+
+            return True
+
+        def pedir_autonomia(self):
+            """A pagina pede o estado da autonomia (casa) para desenhar o
+            botao de hibernar e o de desfazer. Devolve na hora."""
+            fn = self._bridge.obter_autonomia
+
+            try:
+                return fn() if fn else {}
+            except Exception:
+                return {}
+
+        def set_hibernar(self, hibernar=True):
+            """O botao de hibernacao: pausa (ou retoma) a autonomia.
+            Sincrono -- a pagina ja recebe o estado novo pelo set_autonomia."""
+            bridge = self._bridge
+
+            if bridge.on_hibernar:
+                bridge.on_hibernar(bool(hibernar))
+
+            return True
+
+        def reverter_autonomia(self):
+            """O botao 'Desfazer': reverte a ultima acao da autonomia."""
+            bridge = self._bridge
+
+            if bridge.on_reverter:
+                bridge.on_reverter()
 
             return True
 
@@ -686,6 +718,11 @@ class HudBridge:
     def limpar_conversa(self):
         """Esvazia o log da janela, para repintar outra conversa."""
         self.call("limparLog")
+
+    def set_autonomia(self, info):
+        """Espelha o estado da autonomia (casa) na janela: se está
+        hibernando, o que está ligado e se há algo a desfazer."""
+        self.call("setAutonomia", info)
 
     def notice(self, texto):
         self.add_message("nebell", texto)
