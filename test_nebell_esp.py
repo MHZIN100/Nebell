@@ -70,12 +70,16 @@ class _Leitor:
             self.buf += pedaco
 
     def estado(self):
+        return json.loads(self.texto())["estado"]
+
+    def texto(self):
+        """O próximo quadro de texto, como string JSON crua."""
         self._garantir(2)
         tam = self.buf[1] & 0x7F
         self._garantir(2 + tam)
         corpo = self.buf[2:2 + tam]
         self.buf = self.buf[2 + tam:]
-        return json.loads(corpo.decode("utf-8"))["estado"]
+        return corpo.decode("utf-8")
 
     def fechar(self):
         try:
@@ -133,6 +137,58 @@ class TestEnviadorPontaAPonta(unittest.TestCase):
         # sem ninguem conectado, enviar_estado so guarda, sem erro
         self.env.enviar_estado("listening")
         self.assertEqual(self.env._estado, "ouvindo")
+
+    def test_recebe_sensores_da_placa(self):
+        # a placa manda um quadro MASCARADO com as leituras; o servidor
+        # desmascara e entrega o dict ao on_mensagem.
+        recebidos = []
+        self.env.on_mensagem = lambda d: recebidos.append(d)
+        leitor = self._conectar()
+        leitor.estado()                        # consome o estado inicial
+        leitor.s.sendall(_quadro_mascarado(
+            json.dumps({"tipo": "quarto", "temp": 28.5, "presenca": 1})))
+        for _ in range(100):
+            if recebidos:
+                break
+            time.sleep(0.02)
+        self.assertTrue(recebidos, "o sensor não chegou")
+        self.assertEqual(recebidos[0]["temp"], 28.5)
+        self.assertEqual(recebidos[0]["tipo"], "quarto")
+        leitor.fechar()
+
+    def test_enviar_comando_chega_na_placa(self):
+        leitor = self._conectar()
+        leitor.estado()                        # estado inicial
+        self.env.enviar({"acao": "ar", "ligar": True})
+        obj = json.loads(leitor.texto())
+        self.assertEqual(obj["acao"], "ar")
+        self.assertTrue(obj["ligar"])
+        leitor.fechar()
+
+    def test_json_quebrado_da_placa_e_ignorado(self):
+        recebidos = []
+        self.env.on_mensagem = lambda d: recebidos.append(d)
+        leitor = self._conectar()
+        leitor.estado()
+        leitor.s.sendall(_quadro_mascarado("isto nao e json"))
+        leitor.s.sendall(_quadro_mascarado(json.dumps({"temp": 20})))
+        for _ in range(100):
+            if recebidos:
+                break
+            time.sleep(0.02)
+        self.assertTrue(recebidos)
+        self.assertEqual(recebidos[0]["temp"], 20)   # só o válido passou
+        leitor.fechar()
+
+
+def _quadro_mascarado(texto):
+    """Um quadro de texto cliente->servidor, MASCARADO como manda a RFC
+    6455 (só para payloads curtos, que é o caso dos sensores)."""
+    import os
+    dados = texto.encode("utf-8")
+    mask = os.urandom(4)
+    corpo = bytes(b ^ mask[i & 3] for i, b in enumerate(dados))
+    return bytes([0x81, 0x80 | len(dados)]) + mask + corpo
 
 
 if __name__ == "__main__":

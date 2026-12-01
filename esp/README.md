@@ -26,6 +26,46 @@ No `nebell_config.json` (ao lado do `nebell.py`):
 Reinicie a NEBELL. A porta `8765` precisa estar liberada no firewall do
 Windows (você já criou a regra).
 
+## Autonomia (a NEBELL age sozinha)
+
+A ponte agora é de **mão dupla**: a placa pode mandar leituras de volta
+(um JSON por linha, ex.: `{"tipo":"quarto","temp":28.5,"umid":60,"luz":120,"presenca":1}`)
+e a NEBELL decide o que fazer. Ela entende vários nomes (`temp`/`temperatura`,
+`umid`/`umidade`, `luz`/`lux`/`ldr`, `presenca`/`pir`/`movimento`) e ignora
+o resto (como `"tipo"`).
+
+As regras (temperatura → ar, presença → luz) têm **histerese**, **tempo
+mínimo ligado** e **cooldown**, para não ficar ligando/desligando à toa.
+Por padrão a NEBELL só **decide e avisa** (mostra na janela e no console);
+ela só manda o comando para a placa quando você tiver o hardware de saída
+(emissor IR para o ar, relé para a luz) e ligar `autonomia_aciona_esp`.
+
+Ajustes (todos opcionais) no `nebell_config.json`:
+
+```json
+{
+  "esp_ligado": true,
+  "autonomia_aciona_esp": false,
+  "autonomia": {
+    "ligada": true,
+    "ar_regra": true,
+    "ar_acao": "acima",      // "acima": liga o ar quando esquenta; "abaixo": aquecedor
+    "temp_limite": 26.0,
+    "temp_margem": 1.0,
+    "ar_cooldown": 180.0,
+    "ar_min_ligado": 300.0,
+    "luz_regra": true,
+    "luz_timeout": 120.0,
+    "luz_so_no_escuro": true,
+    "luz_limite": 400
+  }
+}
+```
+
+Para a regra da **luz** funcionar, a placa precisa mandar `presenca` (um
+PIR). Para a do **ar**, precisa mandar `temp`. O que não chegar, a NEBELL
+simplesmente não decide.
+
 ## Flashar a placa
 
 1. **Bibliotecas** (Gerenciador de Bibliotecas do Arduino): `TFT_eSPI`,

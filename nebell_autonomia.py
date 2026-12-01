@@ -1,0 +1,202 @@
+"""
+Autonomia da NEBELL: o cérebro que transforma leituras de sensor em
+decisões ("liga o ar", "acende a luz"). É propositalmente BURRO de rede e
+de hardware -- só recebe números e devolve ações; quem lê o ESP e quem
+avisa/aciona é o nebell.py.
+
+Desenho pensado para a vida real, não para o laboratório:
+
+- HISTERESE: não liga e desliga no fio do limiar. Liga quando passa do
+  limite + margem; só desliga quando volta do limite - margem.
+- TEMPO MÍNIMO LIGADO (ar): um compressor não gosta de ligar/desligar a
+  cada minuto. Depois de ligar, o ar fica no mínimo um tempo.
+- COOLDOWN: um respiro entre mudanças, para ruído de sensor não virar
+  uma dança de liga-desliga.
+- PRESENÇA COM MEMÓRIA: a luz não apaga no instante em que o PIR para de
+  ver; espera um tempo sem presença.
+- LUZ SÓ NO ESCURO (opcional): de dia, presença não precisa acender nada.
+
+Tudo é configurável pelo nebell_config.json. O relógio é injetável para os
+testes (agora=...).
+"""
+
+import time
+
+
+# Padrões pensados para um quarto em clima quente (liga o ar quando
+# esquenta). Troque pelo nebell_config.json sem mexer no código.
+PADROES = {
+    "ligada": True,            # interruptor-mestre da autonomia
+    # --- ar pela temperatura ---
+    "ar_regra": True,
+    "ar_acao": "acima",        # "acima": liga quando passa do limite (ar frio)
+    #                            "abaixo": liga quando cai abaixo (aquecedor)
+    "temp_limite": 26.0,       # °C
+    "temp_margem": 1.0,        # histerese (°C) para cada lado
+    "ar_cooldown": 180.0,      # s mínimos entre mudanças do ar
+    "ar_min_ligado": 300.0,    # s que o ar fica ligado antes de poder desligar
+    # --- luz pela presença ---
+    "luz_regra": True,
+    "luz_timeout": 120.0,      # s sem presença até apagar
+    "luz_so_no_escuro": True,  # só acende se estiver escuro
+    "luz_limite": 400,         # leitura do LDR acima da qual se considera claro
+}
+
+# Como os vários nomes que a placa pode mandar viram as nossas chaves.
+_ALIAS = {
+    "temp": "temp", "temperatura": "temp", "temperature": "temp", "t": "temp",
+    "umid": "umid", "umidade": "umid", "humidity": "umid", "h": "umid",
+    "luz": "luz", "lux": "luz", "ldr": "luz", "luminosidade": "luz",
+    "presenca": "presenca", "presente": "presenca", "pir": "presenca",
+    "movimento": "presenca", "presence": "presenca",
+}
+
+
+def _num(v):
+    """Converte para float; None quando não dá (sensor ausente)."""
+    try:
+        if v is None or isinstance(v, bool):
+            return None
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def normalizar(bruto):
+    """Pega o dict cru da placa e devolve só as leituras que entendemos,
+    com nomes padronizados. Ignora o resto (ex.: "tipo":"quarto")."""
+    saida = {}
+    if not isinstance(bruto, dict):
+        return saida
+    for chave, valor in bruto.items():
+        alvo = _ALIAS.get(str(chave).strip().lower())
+        if not alvo:
+            continue
+        if alvo == "presenca":
+            saida["presenca"] = _verdade(valor)
+        else:
+            n = _num(valor)
+            if n is not None:
+                saida[alvo] = n
+    return saida
+
+
+def _verdade(v):
+    """Presença pode vir como 1/0, true/false, "sim", "detectado"..."""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return v != 0
+    s = str(v).strip().lower()
+    return s in ("1", "true", "sim", "detectado", "presente", "on", "yes")
+
+
+class Autonomia:
+    """O cérebro. Guarda o estado do que comandou (ar/luz) e, a cada
+    leitura, devolve as AÇÕES que mudaram -- lista vazia quando nada muda.
+    Cada ação: {"alvo","ligar","motivo","texto"}."""
+
+    def __init__(self, cfg=None, agora=None):
+        self.cfg = dict(PADROES)
+        if cfg:
+            self.cfg.update({k: v for k, v in cfg.items() if k in PADROES})
+        self.agora = agora or time.monotonic
+
+        self.ar = False
+        self.luz = False
+        self._ar_desde = -1e9       # quando o ar mudou pela última vez
+        self._ultima_presenca = -1e9
+        self.ultimas_leituras = {}
+
+    # ---- interruptor-mestre ----
+    def ligar_autonomia(self, ligada=True):
+        self.cfg["ligada"] = bool(ligada)
+
+    @property
+    def ligada(self):
+        return bool(self.cfg["ligada"])
+
+    # ---- o coração ----
+    def avaliar(self, bruto):
+        """Recebe o dict cru da placa, devolve a lista de ações a tomar."""
+        leituras = normalizar(bruto)
+        self.ultimas_leituras = {**self.ultimas_leituras, **leituras}
+
+        if not self.cfg["ligada"]:
+            return []
+
+        t = self.agora()
+        acoes = []
+
+        # registra presença antes de decidir a luz (memória de presença)
+        if "presenca" in leituras and leituras["presenca"]:
+            self._ultima_presenca = t
+
+        # --- AR por temperatura ---
+        temp = leituras.get("temp")
+        if self.cfg["ar_regra"] and temp is not None:
+            quer = self._quer_ar(temp)
+            if quer is not None and quer != self.ar and self._pode_mudar_ar(quer, t):
+                self.ar = quer
+                self._ar_desde = t
+                acoes.append(self._acao("ar", quer, temp))
+
+        # --- LUZ por presença ---
+        if self.cfg["luz_regra"]:
+            quer_luz = self._quer_luz(leituras, t)
+            if quer_luz != self.luz:
+                self.luz = quer_luz
+                acoes.append(self._acao("luz", quer_luz, temp))
+
+        return acoes
+
+    # ---- regras ----
+    def _quer_ar(self, temp):
+        """True (ligar) / False (desligar) / None (manter). Histerese."""
+        lim = self.cfg["temp_limite"]
+        m = self.cfg["temp_margem"]
+        acima = self.cfg["ar_acao"] == "acima"
+        if not self.ar:
+            if acima:
+                return True if temp >= lim + m else None
+            return True if temp <= lim - m else None
+        else:
+            if acima:
+                return False if temp <= lim - m else None
+            return False if temp >= lim + m else None
+
+    def _pode_mudar_ar(self, quer, t):
+        if quer:
+            return (t - self._ar_desde) >= self.cfg["ar_cooldown"]
+        # desligar respeita o tempo mínimo ligado
+        return (t - self._ar_desde) >= self.cfg["ar_min_ligado"]
+
+    def _quer_luz(self, leituras, t):
+        presente = (t - self._ultima_presenca) <= self.cfg["luz_timeout"]
+        if not presente:
+            return False
+        if self.cfg["luz_so_no_escuro"]:
+            luz = leituras.get("luz")
+            # claridade suficiente: não força acender (mas não apaga o que
+            # já estava aceso só por causa da luz do dia)
+            if luz is not None and luz > self.cfg["luz_limite"] and not self.luz:
+                return False
+        return True
+
+    # ---- mensagem para o usuário ----
+    def _acao(self, alvo, ligar, temp):
+        if alvo == "ar":
+            if ligar:
+                onde = f"Está {temp:.0f}°C" if temp is not None else "Esquentou"
+                texto = f"{onde}, senhor. Liguei o ar."
+            else:
+                texto = "A sala voltou a ficar agradável. Desliguei o ar."
+            motivo = "temperatura"
+        else:
+            if ligar:
+                texto = "Detectei presença. Acendi a luz."
+            else:
+                texto = "Ninguém na sala faz um tempo. Apaguei a luz."
+            motivo = "presenca"
+        return {"alvo": alvo, "ligar": bool(ligar), "motivo": motivo,
+                "texto": texto}

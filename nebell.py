@@ -100,6 +100,11 @@ except Exception:
     nebell_esp = None
 
 try:
+    import nebell_autonomia
+except Exception:
+    nebell_autonomia = None
+
+try:
     import nebell_app
 except Exception:
     nebell_app = None
@@ -992,6 +997,9 @@ class Estado:
 
         # Ponte para a placa ESP32 com tela (monitor remoto), se ligada.
         self.enviador_esp = None        # nebell_esp.EnviadorESP
+
+        # Cérebro autônomo (sensores -> decisões). None quando desligado.
+        self.autonomia = None           # nebell_autonomia.Autonomia
 
         # <<ESTADO_FIELDS>>  (as proximas fatias entram acima desta linha)
 
@@ -11204,8 +11212,62 @@ def abrir_backup():
         return False
 
 
+# Por ora a autonomia só DECIDE e AVISA. Quando houver hardware de saída
+# (emissor IR para o ar, relé para a luz), autonomia_aciona_esp=true no
+# nebell_config.json faz a NEBELL mandar o comando para a placa.
+_AUTONOMIA_ACIONA = False
+
+
+def _ler_config_autonomia():
+    """Lê o bloco 'autonomia' do nebell_config.json (ajustes do cérebro) e
+    se ela aciona o hardware. Tolerante: erro -> padrões, sem acionar."""
+    cfg, aciona = {}, False
+    try:
+        if CONFIG_FILE.is_file():
+            dados = json.loads(CONFIG_FILE.read_text(encoding="utf-8")) or {}
+            if isinstance(dados, dict):
+                if isinstance(dados.get("autonomia"), dict):
+                    cfg = dados["autonomia"]
+                aciona = bool(dados.get("autonomia_aciona_esp", False))
+    except Exception:
+        pass
+    return cfg, aciona
+
+
+def _ao_sensor_esp(dados):
+    """Uma leitura chegou da placa: a autonomia decide e a NEBELL avisa.
+    Roda numa thread da ponte ESP, então nunca pode estourar."""
+    aut = estado.autonomia
+    if aut is None:
+        return
+
+    try:
+        acoes = aut.avaliar(dados)
+    except Exception as exc:
+        print(f"[Autonomia] Falha ao avaliar: {exc}")
+        return
+
+    for a in acoes:
+        try:
+            ui_message("nebell", a["texto"])
+        except Exception:
+            pass
+        print(f"[Autonomia] {a['texto']}")
+
+        # Só manda o comando para a placa quando o hardware de saída
+        # estiver habilitado; por padrão, apenas avisa.
+        if _AUTONOMIA_ACIONA and estado.enviador_esp is not None:
+            try:
+                estado.enviador_esp.enviar(
+                    {"acao": a["alvo"], "ligar": a["ligar"]}
+                )
+            except Exception:
+                pass
+
+
 def iniciar_esp():
-    """Liga a ponte para a placa ESP32 (monitor remoto), se configurada."""
+    """Liga a ponte para a placa ESP32 (monitor remoto + sensores), se
+    configurada, e sobe o cérebro autônomo em cima dela."""
 
     if not ESP_LIGADO or nebell_esp is None:
         return False
@@ -11214,6 +11276,14 @@ def iniciar_esp():
         enviador = nebell_esp.EnviadorESP(porta=int(ESP_PORTA), log=print)
         if enviador.iniciar():
             estado.enviador_esp = enviador
+
+            # Cérebro autônomo + via de volta dos sensores (placa -> PC).
+            if nebell_autonomia is not None:
+                global _AUTONOMIA_ACIONA
+                cfg_aut, _AUTONOMIA_ACIONA = _ler_config_autonomia()
+                estado.autonomia = nebell_autonomia.Autonomia(cfg=cfg_aut)
+                enviador.on_mensagem = _ao_sensor_esp
+
             return True
     except Exception as exc:
         print(f"[ESP] Não consegui ligar: {exc}")

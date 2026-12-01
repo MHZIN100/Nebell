@@ -111,6 +111,11 @@ class EnviadorESP:
         self._servidor_sock = None
         self._vivo = False
 
+        # Via de VOLTA (placa -> PC): cada JSON que a placa manda (ex.:
+        # leituras de sensor) chega aqui. Quem liga um ouvinte é o
+        # nebell.py (a autonomia). Fica None quando ninguém escuta.
+        self.on_mensagem = None
+
     # ---- ciclo de vida ----
     def iniciar(self):
         """Abre a porta e sobe as threads. Devolve True se a porta abriu."""
@@ -167,29 +172,48 @@ class EnviadorESP:
         self._difundir(traduzido, clientes)
 
     # ---- tripas ----
+    def enviar(self, obj):
+        """
+        Manda um JSON qualquer para as placas (ex.: um comando
+        {"acao": "ar", "ligar": true}). Como tudo aqui: nunca bloqueia
+        nem levanta. Hoje a autonomia só avisa, então isto fica de
+        prontidão para quando houver hardware de saída.
+        """
+        try:
+            quadro = _quadro_texto(json.dumps(obj))
+        except Exception:
+            return
+        with self._lock:
+            clientes = list(self._clientes)
+        self._difundir_quadro(quadro, clientes)
+
     def _difundir(self, estado, clientes):
+        self._difundir_quadro(
+            _quadro_texto(json.dumps({"estado": estado})), clientes
+        )
+
+    def _difundir_quadro(self, quadro, clientes):
         if not clientes:
             return
 
-        quadro = _quadro_texto(json.dumps({"estado": estado}))
         mortos = []
-
         for c in clientes:
             try:
                 c.sendall(quadro)
             except Exception:
                 mortos.append(c)
 
-        if mortos:
-            with self._lock:
-                for c in mortos:
-                    if c in self._clientes:
-                        self._clientes.remove(c)
-            for c in mortos:
-                try:
-                    c.close()
-                except Exception:
-                    pass
+        for c in mortos:
+            self._remover_cliente(c)
+
+    def _remover_cliente(self, sock):
+        with self._lock:
+            if sock in self._clientes:
+                self._clientes.remove(sock)
+        try:
+            sock.close()
+        except Exception:
+            pass
 
     def _aceitar(self):
         while not self._parar.is_set():
@@ -237,6 +261,98 @@ class EnviadorESP:
             sock.sendall(_quadro_texto(json.dumps({"estado": estado})))
         except Exception:
             pass
+
+        # fica ouvindo o que a placa manda de volta (sensores)
+        self._receber(sock)
+
+    # ---- via de volta: placa -> PC ----
+    def _recv_exato(self, sock, n):
+        """Lê exatamente n bytes (recv pode vir picado). None em EOF/erro.
+        Respeita o timeout para conseguir parar."""
+        buf = b""
+        while len(buf) < n:
+            try:
+                parte = sock.recv(n - len(buf))
+            except socket.timeout:
+                if self._parar.is_set():
+                    return None
+                continue
+            except Exception:
+                return None
+            if not parte:
+                return None
+            buf += parte
+        return buf
+
+    def _receber(self, sock):
+        """Lê quadros WebSocket do cliente até cair. Quadros de cliente
+        vêm SEMPRE mascarados (RFC 6455); desmascaramos aqui."""
+        try:
+            sock.settimeout(1.0)
+            while not self._parar.is_set():
+                cab = self._recv_exato(sock, 2)
+                if not cab:
+                    break
+                b0, b1 = cab[0], cab[1]
+                opcode = b0 & 0x0F
+                mascarado = (b1 & 0x80) != 0
+                tam = b1 & 0x7F
+
+                if tam == 126:
+                    ext = self._recv_exato(sock, 2)
+                    if not ext:
+                        break
+                    tam = int.from_bytes(ext, "big")
+                elif tam == 127:
+                    ext = self._recv_exato(sock, 8)
+                    if not ext:
+                        break
+                    tam = int.from_bytes(ext, "big")
+
+                if tam > (1 << 20):     # 1 MB: a placa nunca manda tanto
+                    break
+
+                mask = self._recv_exato(sock, 4) if mascarado else b""
+                if mascarado and mask is None:
+                    break
+                dados = self._recv_exato(sock, tam) if tam else b""
+                if tam and dados is None:
+                    break
+
+                if mascarado and dados:
+                    dados = bytes(d ^ mask[i & 3] for i, d in enumerate(dados))
+
+                if opcode == 0x8:       # close
+                    break
+                elif opcode == 0x9:     # ping -> pong
+                    try:
+                        sock.sendall(bytes([0x8A, len(dados)]) + dados)
+                    except Exception:
+                        break
+                elif opcode == 0x1:     # texto
+                    self._processar_texto(dados.decode("utf-8", "ignore"))
+                # 0x0 (continuação) e 0xA (pong) a gente ignora
+        except Exception:
+            pass
+        finally:
+            self._remover_cliente(sock)
+            self.log("[ESP] Placa desconectada.")
+
+    def _processar_texto(self, texto):
+        """Cada linha é um JSON da placa. Entrega os dicts ao ouvinte."""
+        for linha in texto.splitlines():
+            linha = linha.strip()
+            if not linha:
+                continue
+            try:
+                obj = json.loads(linha)
+            except Exception:
+                continue
+            if isinstance(obj, dict) and self.on_mensagem:
+                try:
+                    self.on_mensagem(obj)
+                except Exception:
+                    pass
 
     def _bater(self):
         """Reenvia o estado de tempos em tempos, para reconexoes."""
