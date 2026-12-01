@@ -142,6 +142,15 @@ bool          modoAtivo     = false;   // true = tela cheia com a animacao
 bool          voltaPendente = false;   // estado voltou para espera, aguardando
 unsigned long momentoEspera = 0;
 
+// --- Aviso de acao em tela cheia (quando o ar/luz muda) ---
+bool          modoAcao   = false;      // true = mostrando o aviso de acao
+unsigned long momentoAcao = 0;
+const unsigned long DURACAO_ACAO = 2600;  // ms que o aviso fica na tela
+int           acaoTipo   = 0;          // 1 = ar, 2 = luz
+bool          acaoLigado = false;
+bool          cerebroVisto = false;    // ja recebeu status antes (evita splash na 1a vez)
+bool          arAnt = false, luzAnt = false;
+
 // Timers
 unsigned long ultimoQuadro = 0, ultimoRelogio = 0, ultimoQuarto = 0, ultimoCabecalho = 0;
 unsigned long ultimaBusca = 0, ultimoRelatorio = 0, quadrosNoPeriodo = 0;
@@ -470,6 +479,69 @@ void resetarParticulas(float cx, float cy, float espalho) {
 }
 
 // =====================================================================
+//  Aviso de acao em tela cheia: icone grande + rotulo quando algo muda
+// =====================================================================
+
+// Floco de neve (ar-condicionado): 6 bracos com galhos.
+void desenharFloco(int cx, int cy, int r, uint16_t cor) {
+  for (int k = 0; k < 6; k++) {
+    float a = k * (TAU / 6.0f);
+    int x = cx + cosf(a) * r, y = cy + sinf(a) * r;
+    tft.drawLine(cx, cy, x, y, cor);
+    int bx = cx + cosf(a) * r * 0.55f, by = cy + sinf(a) * r * 0.55f;
+    tft.drawLine(bx, by, bx + cosf(a + 0.6f) * r * 0.30f,
+                         by + sinf(a + 0.6f) * r * 0.30f, cor);
+    tft.drawLine(bx, by, bx + cosf(a - 0.6f) * r * 0.30f,
+                         by + sinf(a - 0.6f) * r * 0.30f, cor);
+  }
+  tft.fillCircle(cx, cy, 3, cor);
+}
+
+// Lampada (luz): bulbo + base; raios quando acesa.
+void desenharLampada(int cx, int cy, int r, uint16_t cor, bool acesa) {
+  if (acesa) {
+    for (int k = 0; k < 8; k++) {
+      float a = k * (TAU / 8.0f);
+      tft.drawLine(cx + cosf(a) * (r + 5), cy + sinf(a) * (r + 5),
+                   cx + cosf(a) * (r + 12), cy + sinf(a) * (r + 12), cor);
+    }
+  }
+  tft.fillCircle(cx, cy, r, cor);
+  tft.fillRect(cx - r / 3, cy + r - 1, (2 * r) / 3, r / 2, COR_FRACO);
+}
+
+void telaAcao() {
+  tft.fillScreen(COR_FUNDO);
+  int cx = LARGURA / 2, cy = 92;
+  const char* titulo;
+  uint16_t cor;
+
+  if (acaoTipo == 1) {                         // ar
+    cor = acaoLigado ? COR_HORA : COR_FRACO;
+    desenharFloco(cx, cy, 34, cor);
+    titulo = acaoLigado ? "AR LIGADO" : "AR DESLIGADO";
+  } else {                                     // luz
+    cor = acaoLigado ? COR_SOL : COR_FRACO;
+    desenharLampada(cx, cy, 24, cor, acaoLigado);
+    titulo = acaoLigado ? "LUZ ACESA" : "LUZ APAGADA";
+  }
+
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(cor, COR_FUNDO);
+  tft.drawString(titulo, cx, 158, 4);
+  tft.setTextColor(COR_FRACO, COR_FUNDO);
+  tft.drawString("N E B E L L", cx, 198, 2);
+}
+
+void dispararAcao(int tipo, bool ligado) {
+  acaoTipo = tipo;
+  acaoLigado = ligado;
+  modoAcao = true;
+  momentoAcao = millis();
+  telaAcao();
+}
+
+// =====================================================================
 //  Internet: previsao
 // =====================================================================
 
@@ -572,13 +644,21 @@ void aoReceberWs(WStype_t tipo, uint8_t* payload, size_t tamanho) {
       }
 
       // (1b) Decisoes da NEBELL (autonomia): vigiando/hibernando, ar, limite.
+      // Quando o ar ou a luz MUDA, mostra o aviso de acao em tela cheia.
       if (!strcmp(msgTipo, "autonomia")) {
+        bool novoAr  = doc["ar"]  | false;
+        bool novaLuz = doc["luz"] | false;
         cerebro.ativa  = doc["ativa"] | true;
-        cerebro.ar     = doc["ar"]    | false;
-        cerebro.luz    = doc["luz"]   | false;
         if (!doc["limite"].isNull()) cerebro.limite = doc["limite"].as<float>();
+        cerebro.ar     = novoAr;
+        cerebro.luz    = novaLuz;
         cerebro.valido = true;
-        if (!modoAtivo) desenharQuarto();
+
+        if (cerebroVisto && novoAr != arAnt)        dispararAcao(1, novoAr);
+        else if (cerebroVisto && novaLuz != luzAnt) dispararAcao(2, novaLuz);
+        else if (!modoAcao && !modoAtivo)           desenharQuarto();
+
+        arAnt = novoAr; luzAnt = novaLuz; cerebroVisto = true;
         return;
       }
 
@@ -656,6 +736,25 @@ void setup() {
 void loop() {
   ws.loop();
   unsigned long agoraMs = millis();
+
+  // 0) Aviso de acao em tela cheia (ar/luz mudou): fica um tempo e volta
+  //    para a tela certa (monitoramento ou o estado ativo).
+  if (modoAcao) {
+    if (agoraMs - momentoAcao >= DURACAO_ACAO) {
+      modoAcao = false;
+      if (modoAtivo) {
+        tft.fillScreen(COR_FUNDO);
+        resetarParticulas(160, 120, 60);
+#if MOSTRAR_NOME_ESTADO
+        desenharNomeEstado();
+#endif
+      } else {
+        resetarParticulas(285, 204, 8);
+        desenharTelaMonitoramento();
+      }
+    }
+    return;   // enquanto o aviso esta na tela, nao desenha mais nada
+  }
 
   // 1) Volta ao monitoramento depois que o estado virou espera
   //    (TEMPO_VOLTA = 0 -> na hora, ja no proximo laco)
