@@ -6679,6 +6679,27 @@ class TestLimiteDeResposta(NebellTest):
     def test_janela_do_dominio(self):
         self.assertEqual(J.num_ctx_do_dominio("codigo"), J.NUM_CTX_CODIGO)
         self.assertEqual(J.num_ctx_do_dominio("geral"), J.NUM_CTX)
+        # a mente de Automação herda a janela de código (é firmware)
+        self.assertEqual(J.num_ctx_do_dominio("automacao"), J.NUM_CTX_CODIGO)
+
+    def test_automacao_reusa_o_modelo_de_codigo(self):
+        # para não pesar na máquina, Automação usa o mesmo coder da
+        # Programação; o que muda é o prompt, não o modelo.
+        self.assertEqual(J.modelo_do_dominio("automacao"),
+                         J.modelo_do_dominio("codigo"))
+        self.assertEqual(J.NOME_DO_DOMINIO["automacao"], "automação")
+
+    def test_prompt_de_automacao_traz_o_mundo_do_esp(self):
+        orig = J.estado.dominio_atual
+        try:
+            J.estado.dominio_atual = "automacao"
+            p = J.build_system_prompt(True)
+            self.assertIn("MODO AUTOMAÇÃO", p)
+            self.assertIn("8765", p)          # a porta da ponte
+            J.estado.dominio_atual = "geral"
+            self.assertNotIn("MODO AUTOMAÇÃO", J.build_system_prompt(True))
+        finally:
+            J.estado.dominio_atual = orig
 
     def test_as_regras_de_codigo_entram_so_quando_e_codigo(self):
         self.assertIn("crase tripla", J.build_system_prompt(True))

@@ -769,19 +769,30 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
      O Python empurra o estado por window.nebellUI.setAutonomia; os botões
      pedem de volta via a ponte. */
   var railAuto=$('#railAuto'), btnHib=$('#btnHibernar'), btnDes=$('#btnDesfazer');
-  var hibernando=false;
+  var selModelo=$('#modelo');
+  var hibernando=false, modoAutomacao=false, ultimaAuto={};
+  function atualizarModo(){
+    modoAutomacao = !!(selModelo && selModelo.value==='automacao');
+    aplicarAutonomia(ultimaAuto);   // os controles da casa só valem nesse modo
+  }
   function aplicarAutonomia(info){
-    info=info||{};
-    if(railAuto)railAuto.hidden = !info.disponivel;
+    info=info||{}; ultimaAuto=info;
+    if(railAuto)railAuto.hidden = !modoAutomacao;   // só surge na Automação
     hibernando = (info.ligada===false);
     if(btnHib){
       btnHib.classList.toggle('on', hibernando);
       btnHib.textContent = hibernando ? '💤 Hibernando' : 'Hibernar';
       btnHib.title = hibernando ? 'Reativar a autonomia' : 'Pausar a autonomia';
     }
-    if(btnDes)btnDes.hidden = !info.tem_desfazer;
+    if(btnDes)btnDes.hidden = !(modoAutomacao && info.tem_desfazer);
   }
-  if(window.nebellUI)window.nebellUI.setAutonomia=aplicarAutonomia;
+  if(window.nebellUI){
+    window.nebellUI.setAutonomia=aplicarAutonomia;
+    // o Python também muda o seletor (setModeloSel); reflita o modo então
+    var _origSM=window.nebellUI.setModeloSel;
+    window.nebellUI.setModeloSel=function(v){ try{_origSM&&_origSM(v);}catch(e){} atualizarModo(); };
+  }
+  if(selModelo)selModelo.addEventListener('change', atualizarModo);
   if(btnHib)btnHib.addEventListener('click',function(){
     var b=bridge(); if(b&&b.set_hibernar){ try{b.set_hibernar(!hibernando);}catch(e){} }
   });
@@ -794,5 +805,6 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
       Promise.resolve(b.pedir_autonomia()).then(aplicarAutonomia).catch(function(){});
     } else if((tent||0)<40){ setTimeout(function(){carregarAutonomia((tent||0)+1);},200); }
   }
+  atualizarModo();      // começa escondido; só aparece ao entrar na Automação
   carregarAutonomia(0);
 })();

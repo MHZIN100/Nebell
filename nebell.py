@@ -500,7 +500,7 @@ MODEL_OPTIONS = {
 def num_ctx_do_dominio(dominio):
     """A janela de contexto para um domínio. Programação ganha uma janela
     bem maior; os demais ficam na padrão."""
-    return NUM_CTX_CODIGO if dominio == "codigo" else NUM_CTX
+    return NUM_CTX_CODIGO if dominio in ("codigo", "automacao") else NUM_CTX
 
 # ---- quanto ele pode falar de uma vez ----------------------
 # MAX_REPLY_TOKENS serve para conversa: resposta curta, que comeca a
@@ -2861,14 +2861,22 @@ def modelo_em_uso():
 
 
 # Nome amigável de cada domínio (para avisos na janela).
-NOME_DO_DOMINIO = {"geral": "conversa", "codigo": "programação"}
+NOME_DO_DOMINIO = {"geral": "conversa", "codigo": "programação",
+                   "automacao": "automação"}
 
 
 def modelo_do_dominio(dominio):
     """O nome do modelo para um domínio. Se o especialista não está
     configurado, cai no geral (nada quebra). Para somar um especialista novo
-    no futuro, basta mapear o domínio ao seu modelo aqui."""
-    especialistas = {"codigo": MODELO_CODIGO.strip()}
+    no futuro, basta mapear o domínio ao seu modelo aqui.
+
+    'automacao' reusa o modelo de código de propósito: é firmware (C/C++
+    do ESP), e um terceiro modelo não caberia nos 8 GB. A diferença da
+    Programação está no PROMPT (contexto de ESP/casa), não no modelo."""
+    especialistas = {
+        "codigo": MODELO_CODIGO.strip(),
+        "automacao": MODELO_CODIGO.strip(),
+    }
     modelo = especialistas.get(dominio, "")
     return modelo or MODEL_NAME
 
@@ -2880,7 +2888,7 @@ def resolver_especialista(dominio, alvo):
     if alvo == MODEL_NAME or modelo_instalado(alvo):
         return alvo
 
-    if dominio == "codigo":
+    if dominio in ("codigo", "automacao"):
         for c in CODERS_ALTERNATIVOS:
             if c != alvo and modelo_instalado(c):
                 return c
@@ -4211,6 +4219,26 @@ as crases ele não vira o bloco de copiar/baixar e polui tudo.
 4. Fora do bloco, escreva poucas frases: o que você fez e por quê.
    Não repita o código em prosa, porque a voz não lê código.
 5. Escreva código completo e que compile. Sem "..." nem "resto igual".
+"""
+
+    # A mente de Automação: mesmo modelo de código, mas com o mundo do
+    # usuário (ESP32 + casa + a ponte da NEBELL) dentro do prompt.
+    if estado.dominio_atual == "automacao":
+        extra += """
+MODO AUTOMAÇÃO (CASA INTELIGENTE COM ESP32): o usuário programa
+microcontroladores no Arduino IDE e integra com a própria NEBELL. Foque em:
+- ESP32: placa CYD (com tela) e um DevKit (sem tela, de sensores). Sensores
+  DHT22 (temperatura/umidade), LDR (luz) e PIR (presença); saídas por relé
+  ou emissor IR.
+- A ponte com a NEBELL: a placa fala WebSocket com o PC na porta 8765 e manda
+  UMA linha JSON por envio: {"tipo":"quarto","temp":..,"umid":..,"luz":..,"presenca":..}.
+  A NEBELL decide sozinha (passou do limite de temperatura -> liga o ar;
+  presença -> acende a luz) e, quando houver hardware de saída, responde
+  {"acao":"ar","ligar":true} para a placa acionar.
+- Bibliotecas usuais: WebSockets (Links2004), ArduinoJson, DHT (Adafruit).
+- Pinos que ele costuma usar: DHT22 no D26, LDR no IO34, PIR no IO27.
+Entregue firmware COMPLETO e que compile, com os pinos no topo e comentários
+em português. Cuide de Wi-Fi 2,4 GHz, de reconexão e de não travar o loop().
 """
 
     if estado.arquivo_em_foco.get("caminho"):
@@ -10027,7 +10055,8 @@ def ask_nebell(user_text, resumo=None):
     # código OU quando o usuário já está no modo Programação — senão pedidos
     # como "faz um crud em js" (que a heurística de palavra não pega) saíam sem
     # as crases, e o código vinha solto na conversa, sem balão.
-    para_codigo = pediu_codigo(user_text) or estado.dominio_atual == "codigo"
+    para_codigo = (pediu_codigo(user_text)
+                   or estado.dominio_atual in ("codigo", "automacao"))
     refresh_system_prompt(para_codigo=para_codigo)
 
     if METRICS and opcoes.get("num_predict") != MODEL_OPTIONS.get("num_predict"):
@@ -10512,7 +10541,8 @@ def hud_set_modelo(valor):
         return
 
     MODELO_AUTO = False
-    trocar_para_dominio("codigo" if v == "codigo" else "geral")
+    dom = v if v in ("codigo", "automacao") else "geral"
+    trocar_para_dominio(dom)
 
 
 def hud_salvar(nome, texto):
