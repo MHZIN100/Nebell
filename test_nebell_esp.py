@@ -165,6 +165,29 @@ class TestEnviadorPontaAPonta(unittest.TestCase):
         self.assertTrue(obj["ligar"])
         leitor.fechar()
 
+    def test_repassa_quarto_para_as_outras_placas(self):
+        # O DevKit manda 'quarto'; a CYD (outra placa) recebe o repasse.
+        a = self._conectar(); a.estado()
+        b = self._conectar(); b.estado()
+        a.s.sendall(_quadro_mascarado(
+            json.dumps({"tipo": "quarto", "temperatura": 24, "luz": 100})))
+        obj = json.loads(b.texto())
+        self.assertEqual(obj["tipo"], "quarto")
+        self.assertEqual(obj["temperatura"], 24)
+        a.fechar(); b.fechar()
+
+    def test_nao_repassa_luz_nem_ola(self):
+        # Só 'quarto' é repassado; 'luz'/'ola' param no PC (senão tirariam
+        # a CYD do monitoramento). Mandamos luz e depois quarto: a outra
+        # placa só pode receber o quarto.
+        a = self._conectar(); a.estado()
+        b = self._conectar(); b.estado()
+        a.s.sendall(_quadro_mascarado(json.dumps({"tipo": "luz", "valor": 1})))
+        a.s.sendall(_quadro_mascarado(json.dumps({"tipo": "quarto", "temperatura": 25})))
+        obj = json.loads(b.texto())
+        self.assertEqual(obj["tipo"], "quarto")       # o luz não passou
+        a.fechar(); b.fechar()
+
     def test_json_quebrado_da_placa_e_ignorado(self):
         recebidos = []
         self.env.on_mensagem = lambda d: recebidos.append(d)

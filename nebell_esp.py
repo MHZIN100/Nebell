@@ -82,10 +82,17 @@ def _aperto_de_mao(pedido):
 def _quadro_texto(texto):
     """Um quadro WebSocket de texto, servidor->cliente (sem mascara).
 
-    So para payloads curtos (< 126 bytes), que e sempre o nosso caso: o
-    JSON do estado tem umas poucas dezenas de bytes."""
+    O estado e o JSON do quarto sao pequenos, mas tratamos tambem os
+    comprimentos estendidos (126/127) para nunca cortar um repasse."""
     dados = texto.encode("utf-8")
-    return bytes([0x81, len(dados)]) + dados
+    n = len(dados)
+    if n < 126:
+        cab = bytes([0x81, n])
+    elif n < (1 << 16):
+        cab = bytes([0x81, 126]) + n.to_bytes(2, "big")
+    else:
+        cab = bytes([0x81, 127]) + n.to_bytes(8, "big")
+    return cab + dados
 
 
 class EnviadorESP:
@@ -330,7 +337,9 @@ class EnviadorESP:
                     except Exception:
                         break
                 elif opcode == 0x1:     # texto
-                    self._processar_texto(dados.decode("utf-8", "ignore"))
+                    self._processar_texto(
+                        dados.decode("utf-8", "ignore"), sock
+                    )
                 # 0x0 (continuação) e 0xA (pong) a gente ignora
         except Exception:
             pass
@@ -338,8 +347,14 @@ class EnviadorESP:
             self._remover_cliente(sock)
             self.log("[ESP] Placa desconectada.")
 
-    def _processar_texto(self, texto):
-        """Cada linha é um JSON da placa. Entrega os dicts ao ouvinte."""
+    def _processar_texto(self, texto, origem=None):
+        """Cada linha é um JSON da placa. Faz duas coisas: REPASSA as
+        leituras do quarto para as OUTRAS placas (é assim que a CYD mostra
+        o que o DevKit mandou) e entrega o dict ao ouvinte (a autonomia).
+
+        Só 'quarto' é repassado: a CYD trata mensagem sem 'estado' e sem
+        'quarto' como 'espera', então um 'luz'/'ola' solto a tiraria do
+        monitoramento no meio de uma animação."""
         for linha in texto.splitlines():
             linha = linha.strip()
             if not linha:
@@ -348,11 +363,24 @@ class EnviadorESP:
                 obj = json.loads(linha)
             except Exception:
                 continue
-            if isinstance(obj, dict) and self.on_mensagem:
+            if not isinstance(obj, dict):
+                continue
+
+            if obj.get("tipo") == "quarto":
+                self._repassar(linha, origem)
+
+            if self.on_mensagem:
                 try:
                     self.on_mensagem(obj)
                 except Exception:
                     pass
+
+    def _repassar(self, texto, origem):
+        """Manda o texto cru para todas as placas, menos quem enviou."""
+        with self._lock:
+            clientes = [c for c in self._clientes if c is not origem]
+        if clientes:
+            self._difundir_quadro(_quadro_texto(texto), clientes)
 
     def _bater(self):
         """Reenvia o estado de tempos em tempos, para reconexoes."""
