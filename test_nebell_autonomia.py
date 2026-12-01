@@ -172,5 +172,39 @@ class TestMestre(unittest.TestCase):
         self.assertEqual(aut.ultimas_leituras.get("umid"), 55.0)
 
 
+class TestComandar(unittest.TestCase):
+    """Comando manual do usuário (voz): liga/desliga e a autonomia respeita."""
+
+    def test_liga_e_desliga(self):
+        aut, _ = motor()
+        acao = aut.comandar("ar", True)
+        self.assertTrue(aut.ar)
+        self.assertEqual(acao["alvo"], "ar")
+        self.assertTrue(acao["ligar"])
+        aut.comandar("ar", False)
+        self.assertFalse(aut.ar)
+
+    def test_alvo_invalido_devolve_none(self):
+        aut, _ = motor()
+        self.assertIsNone(aut.comandar("tv", True))
+
+    def test_respeita_o_comando_por_um_tempo(self):
+        # usuário liga o ar a 24°C (abaixo do limite 26); a autonomia
+        # quereria desligar, mas o silêncio do comando a segura.
+        aut, rel = motor(temp_limite=26.0, temp_margem=1.0, reverter_silencio=1800.0)
+        aut.comandar("ar", True)
+        self.assertTrue(aut.ar)
+        self.assertEqual(aut.avaliar({"temp": 24}), [])   # calada pelo silêncio
+        self.assertTrue(aut.ar)
+        rel[0] += 1801                                     # passado o silêncio
+        aut.avaliar({"temp": 24})
+        self.assertFalse(aut.ar)                           # agora pode desligar
+
+    def test_deixa_algo_para_desfazer(self):
+        aut, _ = motor()
+        aut.comandar("luz", True)
+        self.assertTrue(aut.estado_atual()["tem_desfazer"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1001,6 +1001,10 @@ class Estado:
         # Cérebro autônomo (sensores -> decisões). None quando desligado.
         self.autonomia = None           # nebell_autonomia.Autonomia
 
+        # Última leitura dos sensores do quarto (DevKit), para a NEBELL
+        # responder sobre o ambiente. {"dados": {...}, "quando": epoch}.
+        self.ultimo_quarto = None
+
         # <<ESTADO_FIELDS>>  (as proximas fatias entram acima desta linha)
 
 
@@ -2054,6 +2058,8 @@ O_QUE_ESTA_FAZENDO = {
     "ler_pagina": "lendo a página",
     "clima": "consultando o clima",
     "cotacao": "consultando a cotação",
+    "quarto": "olhando os sensores do quarto",
+    "controlar_casa": "ajustando o quarto",
     "resumir_documento": "lendo o documento",
     "procurar_no_documento": "procurando no documento",
     "ler_tela": "lendo a sua tela",
@@ -5486,6 +5492,98 @@ def tool_cotacao(moeda=None):
     return texto
 
 
+def tool_quarto(**_):
+    """As leituras REAIS do quarto (sensores do DevKit): temperatura,
+    umidade e luz. É o AMBIENTE, não o clima da rua."""
+    cache = estado.ultimo_quarto
+    if not isinstance(cache, dict) or not cache.get("dados"):
+        if estado.enviador_esp is None:
+            return ("A automação não está ligada agora, senhor, então não "
+                    "tenho leitura dos sensores do quarto.")
+        return ("Ainda não recebi leitura dos sensores do quarto. Confira se "
+                "a placa de sensores está ligada e conectada.")
+
+    dados = cache["dados"]
+    idade = time.time() - cache.get("quando", 0)
+    partes = []
+
+    temp = dados.get("temperatura", dados.get("temp"))
+    if isinstance(temp, (int, float)):
+        partes.append(f"{temp:.0f} graus")
+
+    umid = dados.get("umidade", dados.get("umid"))
+    if isinstance(umid, (int, float)):
+        partes.append(f"{umid:.0f} por cento de umidade")
+
+    if dados.get("ligada") is True:
+        partes.append("a luz está acesa")
+    elif dados.get("ligada") is False:
+        partes.append("a luz está apagada")
+
+    if not partes:
+        return "Recebi a placa, mas ainda sem leituras de sensor, senhor."
+
+    corpo = (partes[0] if len(partes) == 1
+             else ", ".join(partes[:-1]) + " e " + partes[-1])
+    texto = f"No quarto: {corpo}."
+
+    if estado.autonomia is not None:
+        try:
+            est = estado.autonomia.estado_atual()
+            texto += " O ar está " + ("ligado." if est.get("ar") else "desligado.")
+        except Exception:
+            pass
+
+    if idade > 60:
+        texto += (f" (Essa leitura é de {int(idade // 60)} minuto(s) atrás; "
+                  "a placa pode ter caído.)")
+    return texto
+
+
+def tool_controlar_casa(dispositivo=None, ligar=None):
+    """Liga ou desliga o ar-condicionado e/ou as luzes por comando de voz."""
+    if estado.autonomia is None:
+        return ("A automação não está ligada agora, senhor. Ligue o ESP em "
+                "Configurações para eu controlar o quarto.")
+
+    disp = normalize(str(dispositivo or ""))
+    if isinstance(ligar, str):
+        liga = normalize(ligar) in ("true", "1", "sim", "ligar", "liga",
+                                    "acender", "acende", "on")
+    else:
+        liga = bool(ligar)
+
+    if "tudo" in disp or ("ar" in disp and "luz" in disp):
+        alvos = ["ar", "luz"]
+    elif "ar" in disp:
+        alvos = ["ar"]
+    elif "luz" in disp or "lampad" in disp:
+        alvos = ["luz"]
+    else:
+        return ("Não entendi se é o ar ou a luz, senhor. Pode repetir dizendo "
+                "qual dos dois?")
+
+    for alvo in alvos:
+        try:
+            estado.autonomia.comandar(alvo, liga)
+        except Exception:
+            pass
+
+    # avisa a tela (CYD) e, se houver hardware de saída, manda o comando
+    _empurrar_autonomia()
+    if _AUTONOMIA_ACIONA and estado.enviador_esp is not None:
+        for alvo in alvos:
+            try:
+                estado.enviador_esp.enviar({"acao": alvo, "ligar": liga})
+            except Exception:
+                pass
+
+    nomes = {"ar": "o ar", "luz": "a luz"}
+    lista = " e ".join(nomes[a] for a in alvos)
+    verbo = "Liguei" if liga else "Desliguei"
+    return f"{verbo} {lista}, senhor."
+
+
 def tool_ler_pagina(url):
     """O texto de uma pagina da web."""
     if nebell_web is None:
@@ -8432,6 +8530,8 @@ TOOL_FUNCTIONS = {
     "pesquisar_web": tool_pesquisar_web,
     "clima": tool_clima,
     "cotacao": tool_cotacao,
+    "quarto": tool_quarto,
+    "controlar_casa": tool_controlar_casa,
     "ler_pagina": tool_ler_pagina,
     "abrir_programa": tool_abrir_programa,
     "listar_programas": tool_listar_programas,
@@ -8516,6 +8616,26 @@ TOOL_SCHEMAS = [
         "moedas em reais. Use sempre que o assunto for cotação, câmbio ou "
         "preço de moeda, em vez de pesquisar na internet.",
         {"moeda": _text("dolar, euro, libra, bitcoin; vazio é dólar")},
+    ),
+    _tool(
+        "quarto",
+        "Diz as leituras REAIS do quarto/ambiente AGORA (temperatura, "
+        "umidade e luz) vindas dos sensores da casa (ESP32). Use sempre que "
+        "o usuário perguntar do AMBIENTE, do QUARTO, da SALA, de 'aqui "
+        "dentro' ou do 'clima ambiente' — NÃO use o clima da rua nesse caso.",
+    ),
+    _tool(
+        "controlar_casa",
+        "Liga ou desliga o AR-CONDICIONADO e/ou as LUZES do quarto "
+        "(automação com ESP32). Use quando o usuário mandar acender/apagar a "
+        "luz ou ligar/desligar o ar.",
+        {
+            "dispositivo": _text("'ar', 'luz' ou 'tudo'"),
+            "ligar": {"type": "boolean",
+                      "description": "true para ligar/acender, "
+                                     "false para desligar/apagar"},
+        },
+        ["dispositivo", "ligar"],
     ),
     _tool(
         "pesquisar_web",
@@ -9080,6 +9200,18 @@ TOOL_GATILHOS = {
         "cotac", "dolar", "euro", "libra", "cambio", "moeda", "bitcoin",
         "btc", "ethereum", "peso", "iene", "yuan", "quanto esta o",
         "valor do dolar", "real",
+    ),
+    "quarto": (
+        "quarto", "ambiente", "sala", "aqui dentro", "aqui no", "comodo",
+        "clima ambiente", "clima do quarto", "clima aqui", "temperatura do quarto",
+        "temperatura da sala", "temperatura aqui", "esta quente aqui",
+        "esta frio aqui", "sensor", "sensores", "umidade do quarto",
+    ),
+    "controlar_casa": (
+        "acend", "apag", "liga a luz", "liga o ar", "ligar a luz", "ligar o ar",
+        "desliga a luz", "desliga o ar", "desligar a luz", "desligar o ar",
+        "lampad", "a luz", "as luzes", "o ar", "ar condicionado", "ar-condicionado",
+        "liga as", "desliga as", "acende", "apaga a", "ligar as luzes",
     ),
     "pesquisar_web": (
         "pesquis", "busc", "procur", "noticia", "clima", "tempo",
@@ -11282,6 +11414,18 @@ def _ler_hibernando():
 def _ao_sensor_esp(dados):
     """Uma leitura chegou da placa: a autonomia decide e a NEBELL avisa.
     Roda numa thread da ponte ESP, então nunca pode estourar."""
+    # Guarda a última leitura do quarto (mescla os campos que chegam), para
+    # a NEBELL responder sobre o ambiente mesmo com a autonomia pausada.
+    try:
+        if isinstance(dados, dict):
+            base = {}
+            if isinstance(estado.ultimo_quarto, dict):
+                base = dict(estado.ultimo_quarto.get("dados", {}))
+            base.update({k: v for k, v in dados.items() if k != "tipo"})
+            estado.ultimo_quarto = {"dados": base, "quando": time.time()}
+    except Exception:
+        pass
+
     aut = estado.autonomia
     if aut is None:
         return

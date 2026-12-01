@@ -185,6 +185,29 @@ class Autonomia:
             "texto": self._texto_revert(alvo, novo),
         }
 
+    def comandar(self, alvo, ligar):
+        """Comando MANUAL do usuário (voz): liga/desliga o alvo e RESPEITA a
+        escolha por um tempo (silêncio), para a autonomia não desfazer logo
+        em seguida. Devolve a ação, ou None se o alvo for inválido."""
+        if alvo not in ("ar", "luz"):
+            return None
+        ligar = bool(ligar)
+        if alvo == "ar":
+            self.ar = ligar
+            self._ar_desde = self.agora()
+        else:
+            self.luz = ligar
+        # respeita o comando: não mexe nesse alvo pelo tempo de silêncio
+        self._silencio[alvo] = self.agora() + self.cfg["reverter_silencio"]
+        acao = {"alvo": alvo, "ligar": ligar, "motivo": "comando",
+                "texto": self._texto_comando(alvo, ligar)}
+        self.ultima_acao = acao     # permite desfazer depois
+        return acao
+
+    def _texto_comando(self, alvo, ligado):
+        nome = "o ar" if alvo == "ar" else "a luz"
+        return f"{'Liguei' if ligado else 'Desliguei'} {nome}, senhor."
+
     def estado_atual(self):
         """Espelho para a janela: o que está ligado e se há o que desfazer."""
         return {
