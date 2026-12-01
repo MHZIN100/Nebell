@@ -37,7 +37,7 @@ WINDOW_TITLE = "N.E.B.E.L.L."
 # quem ja tinha um hud/index.html de uma versao anterior nunca recebia
 # as mudancas novas. Foi o que aconteceu com o botao ARQUIVO, que estava
 # no codigo e nao aparecia na janela.
-HUD_VERSAO = 35
+HUD_VERSAO = 36
 MARCA_DE_VERSAO = "nebell-hud-versao"
 WINDOW_WIDTH = 1180
 WINDOW_HEIGHT = 720
@@ -108,6 +108,9 @@ class HudBridge:
         self.on_abrir_conversa = None   # HUD->Python: continuar uma conversa
         self.on_nova_conversa = None    # HUD->Python: comecar uma conversa nova
         self.obter_conversas = None     # HUD->Python: lista para o historico
+        self.obter_arquivadas = None    # HUD->Python: lista das arquivadas
+        self.on_arquivar_conversa = None  # HUD->Python: arquivar/desarquivar (id, arquivar)
+        self.on_excluir_conversa = None   # HUD->Python: excluir de vez (id)
 
         self._pending = []
         self._lock = threading.Lock()
@@ -260,6 +263,47 @@ class HudBridge:
                 threading.Thread(
                     target=bridge.on_abrir_conversa, args=(cid,), daemon=True
                 ).start()
+
+            return True
+
+        def pedir_arquivadas(self):
+            """A pagina pede a lista de conversas ARQUIVADas (aba
+            'Arquivadas'). Devolve na hora, como pedir_conversas."""
+            fn = self._bridge.obter_arquivadas
+
+            try:
+                return list(fn()) if fn else []
+            except Exception:
+                return []
+
+        def arquivar_conversa(self, id, arquivar=True):
+            """Arquiva (esconde) ou desarquiva uma conversa. SINCRONO de
+            proposito: a pagina recarrega a lista logo apos, entao a troca
+            ja tem de estar feita quando esta chamada volta."""
+            bridge = self._bridge
+
+            try:
+                cid = int(id)
+            except Exception:
+                return False
+
+            if bridge.on_arquivar_conversa:
+                bridge.on_arquivar_conversa(cid, bool(arquivar))
+
+            return True
+
+        def excluir_conversa(self, id):
+            """Exclui de vez uma conversa (a confirmacao e feita na
+            pagina). Sincrono, pelo mesmo motivo do arquivar."""
+            bridge = self._bridge
+
+            try:
+                cid = int(id)
+            except Exception:
+                return False
+
+            if bridge.on_excluir_conversa:
+                bridge.on_excluir_conversa(cid)
 
             return True
 

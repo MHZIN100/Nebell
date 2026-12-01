@@ -443,7 +443,9 @@
 
   function criar(canvas, opcoes) {
     const cfg = Object.assign({}, PADRAO, opcoes || {});
-    const ctx = canvas.getContext("2d", { alpha: false });
+    // Canvas TRANSPARENTE: o núcleo flutua sobre o painel, sem quadrado
+    // preto em volta. O alfa de cada pixel vem do brilho (abaixo).
+    const ctx = canvas.getContext("2d", { alpha: true });
     const devagar = global.matchMedia
       && global.matchMedia("(prefers-reduced-motion:reduce)").matches;
 
@@ -901,7 +903,7 @@
         );
       }
 
-      buf32.fill(0xff000000);
+      buf32.fill(0x00000000);   // fundo transparente (era preto opaco)
 
       const c0r = PAL[0][0], c0g = PAL[0][1], c0b = PAL[0][2];
       const c1r = PAL[1][0], c1g = PAL[1][1], c1b = PAL[1][2];
@@ -938,10 +940,16 @@
         const g = cg * base + 255 * e;
         const b = cb * base + 255 * e;
 
-        buf32[p] = 0xff000000
-          | ((b > 255 ? 255 : b) << 16)
-          | ((g > 255 ? 255 : g) << 8)
-          | (r > 255 ? 255 : r);
+        const rr = r > 255 ? 255 : r;
+        const gg = g > 255 ? 255 : g;
+        const bb = b > 255 ? 255 : b;
+
+        // Alfa = brilho do pixel (canal mais forte). Partícula acesa fica
+        // opaca; a poeira fraca desbota no painel, sem borda dura.
+        let a = rr > gg ? (rr > bb ? rr : bb) : (gg > bb ? gg : bb);
+        a = a > 255 ? 255 : a;
+
+        buf32[p] = (a << 24) | (bb << 16) | (gg << 8) | rr;
       }
 
       ctx.putImageData(buffer, 0, 0);

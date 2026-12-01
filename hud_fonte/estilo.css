@@ -66,6 +66,31 @@ body{margin:0; background:
 .hist-tit{font-size:13px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .hist-sub{font-size:10.5px; color:var(--faint); margin-top:2px; font-variant-numeric:tabular-nums}
 .hist-vazio{color:var(--faint); font-size:12px; padding:8px 12px}
+/* cabeçalho do histórico com a aba Arquivadas */
+.hist-cab-row{display:flex; align-items:center; justify-content:space-between; gap:8px; padding-right:4px}
+.hist-aba{background:none; border:0; color:var(--faint); cursor:pointer; font:500 10px var(--d-mono);
+  letter-spacing:.14em; text-transform:uppercase; padding:3px 7px; border-radius:7px; box-shadow:none}
+.hist-aba:hover{color:var(--acc-2); background:var(--acc-soft)}
+.hist-aba.on{color:var(--acc-2); background:var(--acc-soft)}
+/* linha = item (abrir) + ações (arquivar/excluir), ações no hover */
+.hist-row{display:flex; align-items:center; border-radius:9px}
+.hist-row:hover{background:var(--acc-soft)}
+.hist-row .hist-item{flex:1; min-width:0; border-radius:9px 0 0 9px}
+.hist-row:hover .hist-item{background:none}
+.hist-acoes{display:none; align-items:center; gap:1px; padding-right:4px}
+.hist-row:hover .hist-acoes{display:flex}
+.hist-ac{display:grid; place-items:center; width:26px; height:26px; border-radius:7px; cursor:pointer;
+  background:none; border:0; color:var(--faint); box-shadow:none; padding:0}
+.hist-ac:hover{color:var(--acc-2); background:rgba(166,107,255,.18)}
+.hist-ac.perigo:hover{color:#ff9bac; background:rgba(255,93,120,.18)}
+/* confirmação inline ao excluir */
+.hist-confirm{display:flex; align-items:center; gap:7px; flex-wrap:wrap; width:100%; padding:8px 10px}
+.hc-txt{flex:1; min-width:70px; font-size:11.5px; color:#ff9bac}
+.hist-confirm button{font:600 10px var(--d-ui); padding:5px 9px; border-radius:7px; cursor:pointer; border:1px solid var(--line-2); box-shadow:none}
+.hc-sim{background:rgba(255,93,120,.18); border-color:rgba(255,93,120,.5)!important; color:#fff}
+.hc-sim:hover{background:rgba(255,93,120,.3)}
+.hc-nao{background:none; color:var(--dim)}
+.hc-nao:hover{background:var(--acc-soft); color:var(--text)}
 .rodape{display:flex; flex-direction:column; gap:3px; border-top:1px solid var(--line); padding-top:10px}
 .item{display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:9px; color:var(--dim);
   font:500 13px var(--d-ui); letter-spacing:normal; cursor:pointer; background:none; border:0; width:100%; text-align:left; box-shadow:none}
@@ -238,8 +263,6 @@ body[data-conversa="on"] #log{display:flex}
   padding:20px max(16px,env(safe-area-inset-right,0px)) 20px 16px}
 .orbe{width:200px; aspect-ratio:1; position:relative; display:flex; align-items:center; justify-content:center}
 .orbe canvas{width:100%; height:100%; display:block; position:relative; z-index:1}
-.orbe::after{content:""; position:absolute; inset:0; z-index:2; pointer-events:none;
-  background:radial-gradient(circle at 50% 47%, transparent 52%, var(--bg) 88%)}
 .orbe .halo{position:absolute; inset:-14%; border-radius:50%; z-index:0;
   background:radial-gradient(circle, color-mix(in srgb,var(--state) 48%,transparent), transparent 62%);
   filter:blur(18px); opacity:calc(.5 + var(--voz,0)*.5); transition:opacity .12s; animation:respira 6.5s ease-in-out infinite}

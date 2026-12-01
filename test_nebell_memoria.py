@@ -149,6 +149,57 @@ class TestConversas(MemoriaTest):
 
 
 # ============================================================
+# ARQUIVAR E EXCLUIR CONVERSAS
+# ============================================================
+
+class TestArquivarExcluir(MemoriaTest):
+    def _duas(self):
+        """Cria duas conversas; devolve (a, b). 'b' fica a ativa, então
+        some da lista normal de qualquer jeito; 'a' é a que testamos."""
+        self.mem.iniciar_conversa()
+        self.mem.registrar_mensagem("user", "oi A")
+        a = self.mem.conversa_id
+        self.mem.iniciar_conversa()
+        self.mem.registrar_mensagem("user", "oi B")
+        b = self.mem.conversa_id
+        return a, b
+
+    def test_arquivar_tira_da_lista_e_poe_nas_arquivadas(self):
+        a, _ = self._duas()
+        self.assertTrue(any(c["id"] == a for c in self.mem.listar_conversas()))
+        self.assertTrue(self.mem.definir_arquivada(a, True))
+        self.assertFalse(any(c["id"] == a for c in self.mem.listar_conversas()))
+        self.assertTrue(any(c["id"] == a for c in self.mem.listar_arquivadas()))
+
+    def test_desarquivar_volta_para_a_lista(self):
+        a, _ = self._duas()
+        self.mem.definir_arquivada(a, True)
+        self.assertTrue(self.mem.definir_arquivada(a, False))
+        self.assertTrue(any(c["id"] == a for c in self.mem.listar_conversas()))
+        self.assertFalse(self.mem.listar_arquivadas())
+
+    def test_arquivar_id_inexistente_devolve_false(self):
+        self.assertFalse(self.mem.definir_arquivada(99999, True))
+
+    def test_excluir_apaga_conversa_e_mensagens(self):
+        a, _ = self._duas()
+        self.assertTrue(self.mem.excluir_conversa(a))
+        self.assertFalse(self.mem.consultar(
+            "SELECT id FROM conversas WHERE id = ?", (a,)))
+        self.assertFalse(self.mem.consultar(
+            "SELECT id FROM mensagens WHERE conversa_id = ?", (a,)))
+
+    def test_excluir_id_inexistente_devolve_false(self):
+        self.assertFalse(self.mem.excluir_conversa(99999))
+
+    def test_excluir_a_ativa_solta_o_id(self):
+        _, b = self._duas()
+        self.assertEqual(self.mem.conversa_id, b)
+        self.assertTrue(self.mem.excluir_conversa(b))
+        self.assertIsNone(self.mem.conversa_id)
+
+
+# ============================================================
 # BUSCA NO QUE JA FOI DITO
 # ============================================================
 

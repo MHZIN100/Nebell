@@ -201,6 +201,16 @@ class Memoria:
                 ("schema", str(SCHEMA_VERSION)),
             )
 
+            # Migração: a coluna 'arquivada' entrou depois; bancos antigos
+            # não a têm. ALTER TABLE num banco que já a tem só estoura, e
+            # a gente engole -- é o jeito padrão de migrar no SQLite.
+            try:
+                self.conexao.execute(
+                    "ALTER TABLE conversas ADD COLUMN arquivada INTEGER DEFAULT 0"
+                )
+            except Exception:
+                pass
+
             # Indice de texto para a busca nas mensagens.
             try:
                 self.conexao.executescript(
@@ -421,24 +431,76 @@ class Memoria:
         menos a ativa, que e aquela em que a pessoa ja esta. Devolve id,
         inicio, fim, titulo, resumo e total.
         """
-        atual = ""
+        return self._listar_conversas(limite, arquivadas=False)
+
+    def listar_arquivadas(self, limite=50):
+        """As conversas que a pessoa arquivou (escondidas da lista normal,
+        mas guardadas). Inclui a ativa se estiver arquivada."""
+        return self._listar_conversas(limite, arquivadas=True)
+
+    def _listar_conversas(self, limite, arquivadas):
+        """Base das duas listas. `arquivadas=False` traz as de todo dia
+        (menos a ativa); `arquivadas=True` traz só as arquivadas."""
+        condicoes = []
         parametros = []
 
-        if self.conversa_id is not None:
-            atual = "WHERE id != ?"
-            parametros.append(self.conversa_id)
+        # COALESCE porque bancos recém-migrados têm NULL na coluna nova.
+        if arquivadas:
+            condicoes.append("COALESCE(arquivada,0) = 1")
+        else:
+            condicoes.append("COALESCE(arquivada,0) = 0")
+            if self.conversa_id is not None:
+                condicoes.append("id != ?")
+                parametros.append(self.conversa_id)
 
+        onde = "WHERE " + " AND ".join(condicoes)
         parametros.append(limite)
 
         linhas = self.consultar(
             f"""
-            SELECT id, inicio, fim, titulo, resumo, total
-            FROM conversas {atual}
+            SELECT id, inicio, fim, titulo, resumo, total,
+                   COALESCE(arquivada,0) AS arquivada
+            FROM conversas {onde}
             ORDER BY id DESC LIMIT ?
             """,
             tuple(parametros),
         )
         return [dict(linha) for linha in linhas]
+
+    def definir_arquivada(self, conversa_id, arquivada=True):
+        """Arquiva (esconde da lista) ou desarquiva uma conversa. Devolve
+        True quando a conversa existe."""
+        linhas = self.consultar(
+            "SELECT id FROM conversas WHERE id = ?", (conversa_id,)
+        )
+        if not linhas:
+            return False
+        self.executar(
+            "UPDATE conversas SET arquivada = ? WHERE id = ?",
+            (1 if arquivada else 0, conversa_id),
+        )
+        return True
+
+    def excluir_conversa(self, conversa_id):
+        """Apaga de vez uma conversa e suas mensagens. Se for a ativa,
+        solta a ativa (o chamador começa uma nova). Devolve True quando a
+        conversa existia."""
+        linhas = self.consultar(
+            "SELECT id FROM conversas WHERE id = ?", (conversa_id,)
+        )
+        if not linhas:
+            return False
+
+        # As mensagens primeiro (o gatilho do FTS cuida do índice), depois
+        # a conversa. Sem FK em cascata, então é na mão.
+        self.executar(
+            "DELETE FROM mensagens WHERE conversa_id = ?", (conversa_id,)
+        )
+        self.executar("DELETE FROM conversas WHERE id = ?", (conversa_id,))
+
+        if self.conversa_id == conversa_id:
+            self.conversa_id = None
+        return True
 
     def ativar_conversa(self, conversa_id):
         """

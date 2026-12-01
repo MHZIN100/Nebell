@@ -4249,31 +4249,68 @@ def refresh_system_prompt(para_codigo=False):
         }
 
 
+def _conversa_para_hud(c):
+    """Uma linha de conversa no formato que a janela usa (rótulo + quando
+    + total + se está arquivada)."""
+    titulo = (c.get("titulo") or "").strip()
+    resumo = (c.get("resumo") or "").strip()
+    rotulo = titulo or (resumo[:48] + ("…" if len(resumo) > 48 else "")) \
+        or "conversa"
+    return {
+        "id": c["id"],
+        "titulo": rotulo,
+        "quando": nebell_memoria.quando(c["inicio"]) if c.get("inicio") else "",
+        "total": c.get("total") or 0,
+        "arquivada": 1 if c.get("arquivada") else 0,
+    }
+
+
 def listar_conversas(limite=12):
     """
     Conversas antigas para o painel de historico da janela: um rotulo
     (titulo, ou o inicio do resumo, ou 'conversa'), quando foi e quantas
-    mensagens tem. Lista vazia quando nao ha memoria.
+    mensagens tem. Lista vazia quando nao ha memoria. Nao inclui as
+    arquivadas -- essas saem por listar_arquivadas.
     """
     if estado.memoria is None:
         return []
 
-    saida = []
+    return [_conversa_para_hud(c)
+            for c in estado.memoria.listar_conversas(limite=limite)]
 
-    for c in estado.memoria.listar_conversas(limite=limite):
-        titulo = (c.get("titulo") or "").strip()
-        resumo = (c.get("resumo") or "").strip()
-        rotulo = titulo or (resumo[:48] + ("…" if len(resumo) > 48 else "")) \
-            or "conversa"
 
-        saida.append({
-            "id": c["id"],
-            "titulo": rotulo,
-            "quando": nebell_memoria.quando(c["inicio"]) if c.get("inicio") else "",
-            "total": c.get("total") or 0,
-        })
+def listar_arquivadas(limite=50):
+    """As conversas que a pessoa arquivou, para a aba 'Arquivadas' da
+    janela. Mesmo formato de listar_conversas."""
+    if estado.memoria is None:
+        return []
 
-    return saida
+    return [_conversa_para_hud(c)
+            for c in estado.memoria.listar_arquivadas(limite=limite)]
+
+
+def arquivar_conversa(id_conversa, arquivar=True):
+    """Arquiva (esconde da lista) ou desarquiva uma conversa."""
+    if estado.memoria is None:
+        return False
+    return estado.memoria.definir_arquivada(id_conversa, bool(arquivar))
+
+
+def excluir_conversa(id_conversa):
+    """Apaga de vez uma conversa. Se for a que está aberta agora, começa
+    uma nova e limpa a janela (senão ficaria editando uma conversa que
+    não existe mais)."""
+    if estado.memoria is None:
+        return False
+
+    era_ativa = (estado.memoria.conversa_id == id_conversa)
+    ok = estado.memoria.excluir_conversa(id_conversa)
+
+    if ok and era_ativa:
+        nova_conversa()
+        ui_state("idle")
+
+    return ok
 
 
 def carregar_conversa(id_conversa):
@@ -4339,6 +4376,24 @@ def hud_nova_conversa():
     """A janela pediu uma conversa nova (botao do painel de historico)."""
     nova_conversa()
     ui_state("idle")
+
+
+def hud_arquivar_conversa(id_conversa, arquivar=True):
+    """A janela pediu para arquivar (ou desarquivar) uma conversa do
+    historico. Roda sincrono: a janela recarrega a lista logo depois."""
+    try:
+        arquivar_conversa(int(id_conversa), bool(arquivar))
+    except Exception:
+        pass
+
+
+def hud_excluir_conversa(id_conversa):
+    """A janela pediu para excluir de vez uma conversa (com a confirmacao
+    feita na propria janela)."""
+    try:
+        excluir_conversa(int(id_conversa))
+    except Exception:
+        pass
 
 
 # --- ferramentas de memoria ---------------------------------
@@ -10879,6 +10934,9 @@ def run_hud_mode():
     estado.hud.on_abrir_conversa = hud_abrir_conversa
     estado.hud.on_nova_conversa = hud_nova_conversa
     estado.hud.obter_conversas = listar_conversas
+    estado.hud.obter_arquivadas = listar_arquivadas
+    estado.hud.on_arquivar_conversa = hud_arquivar_conversa
+    estado.hud.on_excluir_conversa = hud_excluir_conversa
     estado.hud.on_ready = hud_ready
 
     if not estado.hud.create():

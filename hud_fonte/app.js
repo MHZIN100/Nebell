@@ -317,6 +317,10 @@ function submit(text){text=text.trim();if(!text)return;marcarAtividade();addMess
 // clicar num item pede para continuar aquela conversa (abrir_conversa).
 function limparLog(){const log=$('#log');if(log)log.replaceChildren();streamP=null}
 function renderConversas(lista){
+ // A casca (window.__histRender) desenha a lista com as ações de
+ // arquivar/excluir e a aba de arquivadas. Enquanto ela não carregou,
+ // cai num desenho simples (só abrir), para nunca ficar vazio à toa.
+ if(window.__histRender){window.__histRender(lista);return;}
  const box=$('#hist-lista');if(!box)return;box.replaceChildren();
  if(!Array.isArray(lista)||!lista.length){
   const v=document.createElement('div');v.className='hist-vazio';v.textContent='Sem conversas anteriores.';box.appendChild(v);return}
@@ -591,17 +595,118 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     t.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
   });
 
-  function carregarHist(tent){
-    var br=bridge();
-    if(br&&br.pedir_conversas){
-      Promise.resolve(br.pedir_conversas()).then(function(l){
-        if(window.nebellUI&&window.nebellUI.setConversas)window.nebellUI.setConversas(l||[]);
-      }).catch(function(){});
-    } else if((tent||0)<40){ setTimeout(function(){carregarHist((tent||0)+1);},200); }
+  /* ---- Histórico: listar, arquivar, excluir, aba de arquivadas ----
+     Ícones montados por DOM (createElementNS): nada de innerHTML, nem
+     para markup nosso — a janela nunca joga string em HTML. */
+  var SVGNS='http://www.w3.org/2000/svg';
+  function svgIcone(filhos){
+    var s=document.createElementNS(SVGNS,'svg');
+    s.setAttribute('viewBox','0 0 24 24'); s.setAttribute('width','15'); s.setAttribute('height','15');
+    s.setAttribute('fill','none'); s.setAttribute('stroke','currentColor'); s.setAttribute('stroke-width','2');
+    s.setAttribute('stroke-linecap','round'); s.setAttribute('stroke-linejoin','round');
+    filhos.forEach(function(f){
+      var e=document.createElementNS(SVGNS,f.t);
+      for(var k in f){ if(k!=='t')e.setAttribute(k,f[k]); }
+      s.appendChild(e);
+    });
+    return s;
   }
-  carregarHist(0);
+  function icoArq(){return svgIcone([
+    {t:'rect',x:3,y:4,width:18,height:4,rx:1},
+    {t:'path',d:'M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8'},
+    {t:'path',d:'M10 12h4'}]);}
+  function icoDesarq(){return svgIcone([
+    {t:'rect',x:3,y:4,width:18,height:4,rx:1},
+    {t:'path',d:'M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8'},
+    {t:'path',d:'M12 18v-6M9.5 14.5 12 12l2.5 2.5'}]);}
+  function icoDel(){return svgIcone([
+    {t:'path',d:'M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14'}]);}
+
+  var histBox=$('#hist-lista');
+  var tituloHist=$('#tituloHist');
+  var abaArq=$('#toggleArq');
+  var verArquivadas=false;
+
+  function pedirLista(){
+    var br=bridge(); if(!br)return Promise.resolve(null);
+    var fn = verArquivadas ? br.pedir_arquivadas : br.pedir_conversas;
+    if(!fn)return Promise.resolve([]);
+    try{ return Promise.resolve(fn.call(br)).catch(function(){return [];}); }
+    catch(e){ return Promise.resolve([]); }
+  }
+  function recarregar(tent){
+    var br=bridge();
+    if(!br){ if((tent||0)<40)setTimeout(function(){recarregar((tent||0)+1);},200); return; }
+    pedirLista().then(function(l){ desenhar(l||[]); });
+  }
+  function acaoBtn(titulo, icone, perigo){
+    var b=document.createElement('button'); b.type='button';
+    b.className='hist-ac'+(perigo?' perigo':''); b.title=titulo;
+    b.appendChild(icone); return b;
+  }
+  function confirmarExcluir(row, c){
+    var conf=document.createElement('div'); conf.className='hist-confirm';
+    var txt=document.createElement('span'); txt.className='hc-txt'; txt.textContent='Excluir de vez?';
+    var sim=document.createElement('button'); sim.type='button'; sim.className='hc-sim'; sim.textContent='Excluir';
+    var nao=document.createElement('button'); nao.type='button'; nao.className='hc-nao'; nao.textContent='Cancelar';
+    sim.addEventListener('click',function(){
+      var b=bridge();
+      if(b&&b.excluir_conversa){ try{ Promise.resolve(b.excluir_conversa(c.id)).then(function(){recarregar();}); }catch(e){recarregar();} }
+      else recarregar();
+    });
+    nao.addEventListener('click',function(){ recarregar(); });
+    conf.append(txt,sim,nao);
+    row.replaceChildren(conf);
+  }
+  function linha(c){
+    var row=document.createElement('div'); row.className='hist-row';
+    var it=document.createElement('button'); it.type='button'; it.className='hist-item';
+    var t=document.createElement('div'); t.className='hist-tit'; t.textContent=c.titulo||'conversa';
+    var s=document.createElement('div'); s.className='hist-sub';
+    s.textContent=(c.quando||'')+(c.total?(' · '+c.total+' msgs'):'');
+    it.append(t,s);
+    it.addEventListener('click',function(){ var b=bridge(); if(b&&b.abrir_conversa)b.abrir_conversa(c.id); });
+    var acoes=document.createElement('div'); acoes.className='hist-acoes';
+    var arq=acaoBtn(c.arquivada?'Desarquivar':'Arquivar', c.arquivada?icoDesarq():icoArq(),false);
+    arq.addEventListener('click',function(e){ e.stopPropagation();
+      var b=bridge();
+      if(b&&b.arquivar_conversa){ try{ Promise.resolve(b.arquivar_conversa(c.id, c.arquivada?false:true)).then(function(){recarregar();}); }catch(x){recarregar();} }
+      else recarregar();
+    });
+    var del=acaoBtn('Excluir', icoDel(), true);
+    del.addEventListener('click',function(e){ e.stopPropagation(); confirmarExcluir(row,c); });
+    acoes.append(arq,del);
+    row.append(it,acoes);
+    return row;
+  }
+  function desenhar(lista){
+    if(!histBox)return;
+    histBox.replaceChildren();
+    if(!Array.isArray(lista)||!lista.length){
+      var v=document.createElement('div'); v.className='hist-vazio';
+      v.textContent=verArquivadas?'Nenhuma conversa arquivada.':'Sem conversas ainda.';
+      histBox.appendChild(v); return;
+    }
+    lista.forEach(function(c){ histBox.appendChild(linha(c)); });
+  }
+  /* o motor chama setConversas -> renderConversas -> isto (lista ativa) */
+  window.__histRender=function(lista){ if(!verArquivadas)desenhar(lista||[]); };
+
+  if(abaArq)abaArq.addEventListener('click',function(){
+    verArquivadas=!verArquivadas;
+    abaArq.classList.toggle('on',verArquivadas);
+    abaArq.textContent=verArquivadas?'Voltar':'Arquivadas';
+    abaArq.title=verArquivadas?'Voltar às conversas':'Ver conversas arquivadas';
+    if(tituloHist)tituloHist.textContent=verArquivadas?'Arquivadas':'Histórico';
+    recarregar();
+  });
+
+  recarregar(0);
   var nova=$('#hist-nova');
-  if(nova)nova.addEventListener('click',function(){ setTimeout(function(){carregarHist(0);},400); });
+  if(nova)nova.addEventListener('click',function(){
+    if(verArquivadas){ verArquivadas=false; if(abaArq){abaArq.classList.remove('on');abaArq.textContent='Arquivadas';} if(tituloHist)tituloHist.textContent='Histórico'; }
+    setTimeout(function(){recarregar(0);},400);
+  });
 
   var app=$('#app'), sb=$('#sidebar'), veu=$('#veu'), sis=$('#painelSis');
   var rec=$('#recolher');
