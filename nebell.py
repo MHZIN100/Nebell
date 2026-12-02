@@ -500,7 +500,7 @@ MODEL_OPTIONS = {
 def num_ctx_do_dominio(dominio):
     """A janela de contexto para um domínio. Programação ganha uma janela
     bem maior; os demais ficam na padrão."""
-    return NUM_CTX_CODIGO if dominio in ("codigo", "automacao") else NUM_CTX
+    return NUM_CTX_CODIGO if dominio == "codigo" else NUM_CTX
 
 # ---- quanto ele pode falar de uma vez ----------------------
 # MAX_REPLY_TOKENS serve para conversa: resposta curta, que comeca a
@@ -2876,12 +2876,12 @@ def modelo_do_dominio(dominio):
     configurado, cai no geral (nada quebra). Para somar um especialista novo
     no futuro, basta mapear o domínio ao seu modelo aqui.
 
-    'automacao' reusa o modelo de código de propósito: é firmware (C/C++
-    do ESP), e um terceiro modelo não caberia nos 8 GB. A diferença da
-    Programação está no PROMPT (contexto de ESP/casa), não no modelo."""
+    'automacao' é o CONTROLE DA CASA (ligar o ar/luz, ler o quarto): usa o
+    modelo GERAL de propósito, que chama ferramentas e responde curto muito
+    melhor que o de código. A diferença da conversa está no PROMPT e nas
+    ferramentas forçadas, não no modelo."""
     especialistas = {
         "codigo": MODELO_CODIGO.strip(),
-        "automacao": MODELO_CODIGO.strip(),
     }
     modelo = especialistas.get(dominio, "")
     return modelo or MODEL_NAME
@@ -2894,7 +2894,7 @@ def resolver_especialista(dominio, alvo):
     if alvo == MODEL_NAME or modelo_instalado(alvo):
         return alvo
 
-    if dominio in ("codigo", "automacao"):
+    if dominio == "codigo":
         for c in CODERS_ALTERNATIVOS:
             if c != alvo and modelo_instalado(c):
                 return c
@@ -4231,20 +4231,21 @@ as crases ele não vira o bloco de copiar/baixar e polui tudo.
     # usuário (ESP32 + casa + a ponte da NEBELL) dentro do prompt.
     if estado.dominio_atual == "automacao":
         extra += """
-MODO AUTOMAÇÃO (CASA INTELIGENTE COM ESP32): o usuário programa
-microcontroladores no Arduino IDE e integra com a própria NEBELL. Foque em:
-- ESP32: placa CYD (com tela) e um DevKit (sem tela, de sensores). Sensores
-  DHT22 (temperatura/umidade), LDR (luz) e PIR (presença); saídas por relé
-  ou emissor IR.
-- A ponte com a NEBELL: a placa fala WebSocket com o PC na porta 8765 e manda
-  UMA linha JSON por envio: {"tipo":"quarto","temp":..,"umid":..,"luz":..,"presenca":..}.
-  A NEBELL decide sozinha (passou do limite de temperatura -> liga o ar;
-  presença -> acende a luz) e, quando houver hardware de saída, responde
-  {"acao":"ar","ligar":true} para a placa acionar.
-- Bibliotecas usuais: WebSockets (Links2004), ArduinoJson, DHT (Adafruit).
-- Pinos que ele costuma usar: DHT22 no D26, LDR no IO34, PIR no IO27.
-Entregue firmware COMPLETO e que compile, com os pinos no topo e comentários
-em português. Cuide de Wi-Fi 2,4 GHz, de reconexão e de não travar o loop().
+MODO AUTOMAÇÃO (CONTROLE DA CASA): você comanda a casa inteligente do
+usuário — ar-condicionado e luzes — ligada a sensores ESP32. AJA, não
+explique. Regras firmes:
+- LIGAR/DESLIGAR o ar ou a luz: CHAME a ferramenta controlar_casa
+  (dispositivo: "ar", "luz" ou "tudo"; ligar: true para ligar/acender,
+  false para desligar/apagar). Depois responda em UMA frase curta, tipo
+  "Pronto, senhor." ou "Liguei o ar." ou "Luzes apagadas.".
+- ESTADO DO AMBIENTE (temperatura, umidade ou luz DO QUARTO/SALA/aqui
+  dentro): CHAME a ferramenta quarto. NUNCA responda com o clima da rua.
+- É TERMINANTEMENTE PROIBIDO escrever código, script, GPIO, RPi.GPIO ou
+  firmware para esses pedidos. O hardware já existe; é só chamar a
+  ferramenta. Só escreva código se o usuário pedir o código com todas as
+  letras ("me manda o código", "escreve o firmware").
+Seja o mais DIRETO possível: confirme em uma linha, sem explicação longa,
+sem passo a passo, sem blocos de código.
 """
 
     if estado.arquivo_em_foco.get("caminho"):
@@ -9459,6 +9460,12 @@ def selecionar_ferramentas(texto, extras=()):
     for nome in TOOL_SEMPRE:
         juntar(nome)
 
+    # No modo Automação, as ferramentas de controle da casa vão SEMPRE,
+    # para "liga o ar" virar ação (controlar_casa) e não código.
+    if estado.dominio_atual == "automacao":
+        juntar("controlar_casa")
+        juntar("quarto")
+
     for nome in extras:
         juntar(nome)
 
@@ -10188,7 +10195,7 @@ def ask_nebell(user_text, resumo=None):
     # como "faz um crud em js" (que a heurística de palavra não pega) saíam sem
     # as crases, e o código vinha solto na conversa, sem balão.
     para_codigo = (pediu_codigo(user_text)
-                   or estado.dominio_atual in ("codigo", "automacao"))
+                   or estado.dominio_atual == "codigo")
     refresh_system_prompt(para_codigo=para_codigo)
 
     if METRICS and opcoes.get("num_predict") != MODEL_OPTIONS.get("num_predict"):

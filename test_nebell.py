@@ -6679,25 +6679,35 @@ class TestLimiteDeResposta(NebellTest):
     def test_janela_do_dominio(self):
         self.assertEqual(J.num_ctx_do_dominio("codigo"), J.NUM_CTX_CODIGO)
         self.assertEqual(J.num_ctx_do_dominio("geral"), J.NUM_CTX)
-        # a mente de Automação herda a janela de código (é firmware)
-        self.assertEqual(J.num_ctx_do_dominio("automacao"), J.NUM_CTX_CODIGO)
+        # Automação virou controle da casa (modelo geral): janela normal
+        self.assertEqual(J.num_ctx_do_dominio("automacao"), J.NUM_CTX)
 
-    def test_automacao_reusa_o_modelo_de_codigo(self):
-        # para não pesar na máquina, Automação usa o mesmo coder da
-        # Programação; o que muda é o prompt, não o modelo.
-        self.assertEqual(J.modelo_do_dominio("automacao"),
-                         J.modelo_do_dominio("codigo"))
+    def test_automacao_usa_o_modelo_geral(self):
+        # Automação é CONTROLE da casa: usa o modelo geral, que chama
+        # ferramentas e responde curto melhor que o de código.
+        self.assertEqual(J.modelo_do_dominio("automacao"), J.MODEL_NAME)
         self.assertEqual(J.NOME_DO_DOMINIO["automacao"], "automação")
 
-    def test_prompt_de_automacao_traz_o_mundo_do_esp(self):
+    def test_prompt_de_automacao_e_de_controle(self):
         orig = J.estado.dominio_atual
         try:
             J.estado.dominio_atual = "automacao"
-            p = J.build_system_prompt(True)
+            p = J.build_system_prompt(False)
             self.assertIn("MODO AUTOMAÇÃO", p)
-            self.assertIn("8765", p)          # a porta da ponte
+            self.assertIn("controlar_casa", p)   # manda CHAMAR a ferramenta
             J.estado.dominio_atual = "geral"
-            self.assertNotIn("MODO AUTOMAÇÃO", J.build_system_prompt(True))
+            self.assertNotIn("MODO AUTOMAÇÃO", J.build_system_prompt(False))
+        finally:
+            J.estado.dominio_atual = orig
+
+    def test_automacao_forca_as_ferramentas_de_controle(self):
+        orig = J.estado.dominio_atual
+        try:
+            J.estado.dominio_atual = "automacao"
+            nomes = [f["function"]["name"]
+                     for f in J.selecionar_ferramentas("liga o ar")]
+            self.assertIn("controlar_casa", nomes)
+            self.assertIn("quarto", nomes)
         finally:
             J.estado.dominio_atual = orig
 
