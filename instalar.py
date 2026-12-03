@@ -766,6 +766,37 @@ def limpar_downloads():
 
 # ============================================================
 
+def restaurar_memoria_do_lado():
+    """Se o desinstalador guardou a memória AO LADO da pasta (opção 'apagar
+    tudo, menos a memória'), traz o memoria.db de volta na reinstalação,
+    sem a pessoa precisar mover nada. Só restaura quando ainda NÃO há um
+    memoria.db aqui — nunca sobrescreve uma memória atual."""
+    origem = AQUI.parent / "NEBELL-memoria-backup"
+    guardado = origem / "memoria.db"
+
+    if not guardado.is_file() or (AQUI / "memoria.db").exists():
+        return False
+
+    passo("Memória guardada de uma instalação anterior")
+    trazidos = 0
+
+    for nome in ("memoria.db", "memoria.db-wal", "memoria.db-shm"):
+        de = origem / nome
+
+        if de.is_file():
+            try:
+                shutil.copy2(de, AQUI / nome)
+                trazidos += 1
+            except Exception as exc:
+                print(f"   não consegui trazer {nome}: {exc}")
+
+    if trazidos:
+        print(f"   suas conversas voltaram (de {origem}).")
+        print("   pode apagar essa pasta de backup quando quiser.")
+
+    return trazidos > 0
+
+
 def main():
     sem_tesseract = "--sem-tesseract" in sys.argv
     so_conferir = "--so-conferir" in sys.argv
@@ -804,6 +835,10 @@ def main():
 
         conferir(vpy, com_xtts=com_xtts)
         return 0
+
+    # Reinstalação: se o desinstalador deixou a memória guardada ao lado,
+    # traz de volta antes de qualquer coisa.
+    restaurar_memoria_do_lado()
 
     vpy = criar_ambiente()
 

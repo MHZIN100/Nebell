@@ -706,5 +706,44 @@ class TestMedidas(unittest.TestCase):
         self.assertEqual(I.MODELO, J.MODEL_NAME)
 
 
+class RestaurarMemoriaDoLado(unittest.TestCase):
+    """O desinstalador pode guardar a memória AO LADO da pasta (opção 2);
+    a reinstalação no mesmo lugar tem que trazê-la de volta sozinha."""
+
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        raiz = Path(self.temp.name)
+        self.aqui = raiz / "Nebell-main"
+        self.aqui.mkdir()
+        self.backup = raiz / "NEBELL-memoria-backup"
+        self.backup.mkdir()
+        self.antes = (I.AQUI, list(I.recado))
+        I.AQUI = self.aqui
+        I.recado.clear()
+
+    def tearDown(self):
+        I.AQUI, guardado = self.antes
+        I.recado.clear()
+        I.recado.extend(guardado)
+        self.temp.cleanup()
+
+    def test_restaura_quando_ha_backup_e_nao_ha_memoria(self):
+        (self.backup / "memoria.db").write_bytes(b"conversas")
+        (self.backup / "memoria.db-wal").write_bytes(b"wal")
+        self.assertTrue(I.restaurar_memoria_do_lado())
+        self.assertEqual((self.aqui / "memoria.db").read_bytes(), b"conversas")
+        self.assertTrue((self.aqui / "memoria.db-wal").exists())
+
+    def test_nao_sobrescreve_memoria_existente(self):
+        (self.backup / "memoria.db").write_bytes(b"antiga")
+        (self.aqui / "memoria.db").write_bytes(b"atual")
+        self.assertFalse(I.restaurar_memoria_do_lado())
+        self.assertEqual((self.aqui / "memoria.db").read_bytes(), b"atual")
+
+    def test_sem_backup_nao_faz_nada(self):
+        self.assertFalse(I.restaurar_memoria_do_lado())
+        self.assertFalse((self.aqui / "memoria.db").exists())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

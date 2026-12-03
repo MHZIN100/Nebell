@@ -177,8 +177,10 @@ No menu há **duas opções**:
 - **Apagar tudo, inclusive a memória** — leva junto o `memoria.db` (suas
   conversas).
 - **Apagar tudo, menos a memória** — salva o `memoria.db` (e os arquivos
-  `-wal`/`-shm`) na sua Área de Trabalho, em `NEBELL-memoria-backup`,
-  antes de apagar a pasta.
+  `-wal`/`-shm`) em `NEBELL-memoria-backup`, **ao lado da pasta da
+  NEBELL** (na pasta-mãe), antes de apagar. Se você **reinstalar no mesmo
+  lugar**, o `Instalar.bat` encontra esse backup e **restaura a memória
+  sozinho** — você não precisa mover nada.
 
 ---
 

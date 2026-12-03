@@ -28,7 +28,9 @@ chcp 65001 >nul
 title NEBELL - Desinstalar
 set "PASTA=%~dp0"
 if "%PASTA:~-1%"=="\" set "PASTA=%PASTA:~0,-1%"
-set "BKP=%USERPROFILE%\Desktop\NEBELL-memoria-backup"
+rem Guarda a memoria AO LADO da pasta da NEBELL (na pasta-mae), para que
+rem uma reinstalacao no mesmo lugar a encontre e restaure sozinha.
+for %%I in ("%PASTA%\..") do set "BKP=%%~fI\NEBELL-memoria-backup"
 
 :MENU
 cls
