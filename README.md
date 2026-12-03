@@ -163,16 +163,22 @@ desenhado em canvas 2D, sem WebGL e sem biblioteca nenhuma.
 | `Liberar_Maquina.bat` | soltar a placa de vídeo sem abrir a NEBELL |
 | `Restaurar_Memoria.bat` | voltar a memória a partir do backup |
 | `Instalar_Pacotes.bat` | refazer só o ambiente Python |
-| `Desinstalar.bat` | **apagar tudo**: a NEBELL, o Ollama e os modelos |
+| `Desinstalar.bat` | **apagar tudo**: NEBELL, Ollama, modelos e Tesseract |
 
 ### Desinstalar
 
-`Desinstalar.bat` remove **de vez** a NEBELL (esta pasta inteira,
-inclusive o `memoria.db`), o **Ollama** e **todos os modelos de IA**, a
-regra de firewall e os atalhos. Ele pede administrador, exige que você
-digite `APAGAR` para confirmar e não dá para desfazer — faça backup do
-`memoria.db` antes se quiser guardar as conversas. O Tesseract é deixado
-(é de uso geral); ele diz como tirar, se você quiser.
+`Desinstalar.bat` remove **de vez** a NEBELL (esta pasta inteira), o
+**Ollama** e **todos os modelos de IA**, o **Tesseract**, a regra de
+firewall e os atalhos. Pede administrador e exige que você digite
+`APAGAR` para confirmar — não dá para desfazer.
+
+No menu há **duas opções**:
+
+- **Apagar tudo, inclusive a memória** — leva junto o `memoria.db` (suas
+  conversas).
+- **Apagar tudo, menos a memória** — salva o `memoria.db` (e os arquivos
+  `-wal`/`-shm`) na sua Área de Trabalho, em `NEBELL-memoria-backup`,
+  antes de apagar a pasta.
 
 ---
 
