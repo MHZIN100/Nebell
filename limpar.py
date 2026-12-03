@@ -81,6 +81,7 @@ PROTEGIDOS = (
     "_Python.bat", "Instalar_Pacotes.bat", "Iniciar_NEBELL.bat",
     "Testar_NEBELL.bat", "Empacotar.bat", "Limpar.bat",
     "Baixar_Voz.bat", "Liberar_Maquina.bat", "Restaurar_Memoria.bat",
+    "Desinstalar.bat",
 )
 
 # O -wal e o -shm do SQLite NAO entram na limpeza de proposito: se o
