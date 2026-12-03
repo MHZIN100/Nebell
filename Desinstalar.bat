@@ -64,7 +64,7 @@ if "%GUARDAR%"=="1" (
   echo      %BKP%
   echo  e apagar todo o resto.
 ) else (
-  echo  Opcao 1: vou apagar TUDO, INCLUSIVE suas conversas (memoria.db).
+  echo  Opcao 1: vou apagar TUDO, INCLUSIVE suas conversas, o memoria.db.
 )
 echo.
 echo  Isso NAO da para desfazer.
@@ -87,7 +87,7 @@ if "%GUARDAR%"=="1" (
   copy /Y "%PASTA%\memoria.db-wal" "%BKP%\" >nul 2>&1
   copy /Y "%PASTA%\memoria.db-shm" "%BKP%\" >nul 2>&1
 ) else (
-  echo  [2/7] Memoria NAO sera salva (opcao 1).
+  echo  [2/7] Memoria NAO sera salva - opcao 1.
 )
 
 echo  [3/7] Apagando os modelos de IA do Ollama (.ollama)...
